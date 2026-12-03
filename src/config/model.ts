@@ -8,7 +8,7 @@ if (!apiKey) {
 }
 
 export const model = new ChatGoogle(
-  process.env.GOOGLE_MODEL ?? "gemini-2.5-flash",
+  process.env.GOOGLE_MODEL ?? "gemini-3.5-flash-lite",
   {
     apiKey,
     temperature: 0,
