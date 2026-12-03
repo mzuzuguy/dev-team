@@ -1,7 +1,40 @@
 import { runAgent } from "./agents/base-agent.js";
 import { createProject } from "./projects/project.manager.js";
 import type { Project } from "./projects/project.types.js";
+import { AgentRegistry } from "./agents/registry.js";
 
+// Create our agent registry.
+const registry = new AgentRegistry();
+
+// Register the Backend Developer.
+registry.register({
+  id: "backend-developer",
+  name: "Backend Developer",
+  role: "Software Engineer",
+  description: "Develops backend applications, APIs and server logic.",
+  instructions: `
+    You are a senior backend developer.
+    You specialise in API development, databases,
+    authentication and backend architecture.
+  `,
+});
+
+// Register the Frontend Developer.
+registry.register({
+  id: "frontend-developer",
+  name: "Frontend Developer",
+  role: "Software Engineer",
+  description: "Develops frontend applications and user interfaces.",
+  instructions: `
+    You are a senior frontend developer.
+    You specialise in React, TypeScript,
+    responsive design and frontend architecture.
+  `,
+});
+
+// Display registered agents.
+console.log("\nREGISTERED AGENTS");
+console.table(registry.getAll());
 async function main() {
   // 1. Define the project.
   const project: Project = createProject({
