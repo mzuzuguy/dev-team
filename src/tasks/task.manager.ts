@@ -8,7 +8,18 @@ export class TaskManager {
       throw new Error(`Task already exists: ${task.id}`);
     }
 
-    this.tasks.set(task.id, task);
+    this.tasks.set(task.id, {
+      ...task,
+      attempts: task.attempts ?? 0,
+    });
+  }
+
+  loadTasks(tasks: DevelopmentTask[]): void {
+    this.tasks.clear();
+
+    for (const task of tasks) {
+      this.addTask(task);
+    }
   }
 
   getTask(taskId: string): DevelopmentTask {
@@ -29,6 +40,37 @@ export class TaskManager {
     const task = this.getTask(taskId);
 
     task.status = status;
+  }
+
+  recordResult(taskId: string, result: string): void {
+    const task = this.getTask(taskId);
+
+    task.result = result;
+    task.error = undefined;
+  }
+
+  recordFailure(taskId: string, error: unknown): void {
+    const task = this.getTask(taskId);
+
+    task.error = error instanceof Error ? error.message : String(error);
+  }
+
+  incrementAttempts(taskId: string): void {
+    const task = this.getTask(taskId);
+
+    task.attempts = (task.attempts ?? 0) + 1;
+  }
+
+  retryTask(taskId: string): void {
+    const task = this.getTask(taskId);
+
+    if (task.status !== "failed") {
+      throw new Error(`Only failed tasks can be retried: ${taskId}`);
+    }
+
+    task.status = "pending";
+    task.error = undefined;
+    task.approvalId = undefined;
   }
 
   assignTask(taskId: string, agentId: string): void {
@@ -54,4 +96,3 @@ export class TaskManager {
   });
 }
 }
-

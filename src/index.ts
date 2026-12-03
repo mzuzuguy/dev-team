@@ -57,6 +57,7 @@ async function main() {
   const orchestrator = new Orchestrator(
     registry,
     approvalManager,
+    project.workspacePath,
   );
 
   console.log("\nREGISTERED AGENTS");

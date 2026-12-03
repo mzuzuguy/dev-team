@@ -1,16 +1,220 @@
 import { AgentRegistry } from "../agents/registry.js";
 import { ApprovalManager } from "../approvals/approval.manager.js";
 import { runAgent } from "../agents/base-agent.js";
+import type { ApprovalRequest } from "../approvals/approval.manager.js";
+import { TaskManager } from "../tasks/task.manager.js";
+import type { DevelopmentTask } from "../tasks/task.types.js";
+import { createAgentTools } from "../agents/agent-tools.js";
+import type { StructuredToolInterface } from "@langchain/core/tools";
+import { TerminalTool } from "../tools/terminal.tool.js";
+import { WorkspaceTool } from "../tools/workspace.tool.js";
+
+export interface DevelopmentCycleOptions {
+  maxRounds?: number;
+  maxAttempts?: number;
+}
+
+export interface DevelopmentCycleResult {
+  preparedApprovalIds: string[];
+  completedTaskIds: string[];
+  failedTaskIds: string[];
+  pendingTaskIds: string[];
+}
 
 export class Orchestrator {
   constructor(
     private readonly registry: AgentRegistry,
     private readonly approvalManager: ApprovalManager,
-  ) {}
+    workspacePath?: string,
+  ) {
+    this.agentTools = workspacePath
+      ? createAgentTools(
+          new WorkspaceTool(workspacePath, approvalManager),
+          new TerminalTool(workspacePath, approvalManager),
+        )
+      : [];
+  }
+
+  private readonly agentTools: StructuredToolInterface[];
+
+  /** Assign every currently executable task to the best matching agent. */
+  assignReadyTasks(taskManager: TaskManager): DevelopmentTask[] {
+    const assignedTasks: DevelopmentTask[] = [];
+
+    for (const task of taskManager.getReadyTasks()) {
+      const agent = this.selectAgent(task);
+      taskManager.assignTask(task.id, agent.id);
+      assignedTasks.push(task);
+    }
+
+    return assignedTasks;
+  }
+
+  /** Prepare all currently executable tasks for human approval. */
+  prepareReadyTasks(taskManager: TaskManager): ApprovalRequest[] {
+    const approvals: ApprovalRequest[] = [];
+
+    for (const task of this.assignReadyTasks(taskManager)) {
+      approvals.push(this.requestTaskApproval(taskManager, task.id));
+    }
+
+    return approvals;
+  }
+
+  /** Execute every approved task, one at a time, respecting dependencies. */
+  async processApprovedTasks(taskManager: TaskManager): Promise<string[]> {
+    const results: string[] = [];
+
+    for (const task of taskManager.getAllTasks()) {
+      if (task.status !== "awaiting_approval") {
+        continue;
+      }
+
+      const approval = task.approvalId
+        ? this.approvalManager.getRequest(task.approvalId)
+        : undefined;
+
+      if (!approval || approval.status !== "approved") {
+        continue;
+      }
+
+      try {
+        results.push(await this.executeApprovedTask(taskManager, task.id));
+      } catch {
+        // The task manager already records the failure; continue with other tasks.
+      }
+    }
+
+    return results;
+  }
+
+  /** Request human approval before a task is allowed to run. */
+  requestTaskApproval(taskManager: TaskManager, taskId: string): ApprovalRequest {
+    const task = taskManager.getTask(taskId);
+
+    if (task.status !== "pending" && task.status !== "assigned") {
+      throw new Error(`Task is not ready for approval: ${taskId}`);
+    }
+
+    if (
+      task.status === "pending" &&
+      !taskManager.getReadyTasks().some((readyTask) => readyTask.id === taskId)
+    ) {
+      throw new Error(`Task dependencies are not complete: ${taskId}`);
+    }
+
+    const approvalId = `TASK-APPROVAL-${task.id}-${(task.attempts ?? 0) + 1}`;
+    const approval = this.approvalManager.requestApproval({
+      id: approvalId,
+      action: "EXECUTE_TASK",
+      description: `Execute development task ${task.id}: ${task.title}`,
+    });
+
+    task.approvalId = approval.id;
+    taskManager.updateStatus(task.id, "awaiting_approval");
+    return approval;
+  }
+
+  /** Execute a task only after its approval request has been approved. */
+  async executeApprovedTask(
+    taskManager: TaskManager,
+    taskId: string,
+  ): Promise<string> {
+    const task = taskManager.getTask(taskId);
+    if (!task.approvalId) {
+      throw new Error(`Task has no approval request: ${task.id}`);
+    }
+
+    const approval = this.approvalManager.getRequest(task.approvalId);
+
+    if (approval.status !== "approved") {
+      throw new Error(
+        `Task ${task.id} cannot execute until its approval is approved.`,
+      );
+    }
+
+    if (!task.assignedAgent) {
+      const agent = this.selectAgent(task);
+      taskManager.assignTask(task.id, agent.id);
+    }
+
+    taskManager.updateStatus(task.id, "in_progress");
+    taskManager.incrementAttempts(task.id);
+
+    try {
+      const result = await this.delegate(
+        task.assignedAgent!,
+        [
+          `Task: ${task.title}`,
+          task.description,
+          "",
+          `Approved execution ID: ${task.approvalId}`,
+          "Pass that approval ID to every workspace or terminal tool call.",
+        ].join("\n\n"),
+        this.agentTools,
+      );
+      taskManager.recordResult(task.id, result);
+      taskManager.updateStatus(task.id, "completed");
+      return result;
+    } catch (error: unknown) {
+      taskManager.recordFailure(task.id, error);
+      taskManager.updateStatus(task.id, "failed");
+      throw error;
+    }
+  }
+
+  async runDevelopmentCycle(
+    taskManager: TaskManager,
+    options: DevelopmentCycleOptions = {},
+  ): Promise<DevelopmentCycleResult> {
+    const maxRounds = options.maxRounds ?? 10;
+    const maxAttempts = options.maxAttempts ?? 3;
+    const preparedApprovalIds: string[] = [];
+
+    for (let round = 0; round < maxRounds; round += 1) {
+      const approvals = this.prepareReadyTasks(taskManager);
+      preparedApprovalIds.push(...approvals.map((approval) => approval.id));
+
+      await this.processApprovedTasks(taskManager);
+
+      let retriedTask = false;
+      for (const task of taskManager.getAllTasks()) {
+        if (task.status === "failed" && (task.attempts ?? 0) < maxAttempts) {
+          taskManager.retryTask(task.id);
+          retriedTask = true;
+        }
+      }
+
+      const hasApprovedWork = taskManager.getAllTasks().some(
+        (task) => task.status === "awaiting_approval" && task.approvalId,
+      );
+
+      if (!retriedTask && approvals.length === 0 && !hasApprovedWork) {
+        break;
+      }
+    }
+
+    return {
+      preparedApprovalIds,
+      completedTaskIds: taskManager
+        .getAllTasks()
+        .filter((task) => task.status === "completed")
+        .map((task) => task.id),
+      failedTaskIds: taskManager
+        .getAllTasks()
+        .filter((task) => task.status === "failed")
+        .map((task) => task.id),
+      pendingTaskIds: taskManager
+        .getAllTasks()
+        .filter((task) => task.status !== "completed" && task.status !== "failed")
+        .map((task) => task.id),
+    };
+  }
 
   async delegate(
     agentId: string,
     task: string,
+    tools: StructuredToolInterface[] = [],
   ): Promise<string> {
     // Find the specialist.
     const agent = this.registry.get(agentId);
@@ -22,8 +226,34 @@ export class Orchestrator {
       agent.name,
       agent.instructions,
       task,
+      { tools },
     );
 
     return response.result;
+  }
+
+  private selectAgent(task: DevelopmentTask) {
+    const taskText = `${task.title} ${task.description}`.toLowerCase();
+    const agents = this.registry.getAll();
+
+    if (agents.length === 0) {
+      throw new Error("No agents are registered.");
+    }
+
+    return agents.reduce((best, candidate) => {
+      const candidateText = `${candidate.name} ${candidate.role} ${candidate.description}`
+        .toLowerCase();
+      const score = candidateText
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word.length > 2 && taskText.includes(word))
+        .length;
+      const bestText = `${best.name} ${best.role} ${best.description}`.toLowerCase();
+      const bestScore = bestText
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word.length > 2 && taskText.includes(word))
+        .length;
+
+      return score > bestScore ? candidate : best;
+    });
   }
 }

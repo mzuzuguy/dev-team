@@ -1,5 +1,7 @@
 import { model } from "../config/model.js";
 import { z } from "zod";
+import type { StructuredToolInterface } from "@langchain/core/tools";
+import { HumanMessage, SystemMessage, type BaseMessage } from "@langchain/core/messages";
 
 const projectPlanSchema = z.object({
   confirmedRequirements: z.array(z.string()),
@@ -24,24 +26,53 @@ export interface AgentResponse {
   result: string;
 }
 
+export interface AgentRunOptions {
+  tools?: StructuredToolInterface[];
+  maxToolRounds?: number;
+}
+
 // General-purpose agent execution.
 export async function runAgent(
   agentName: string,
   instructions: string,
   task: string,
+  options: AgentRunOptions = {},
 ): Promise<AgentResponse> {
   console.log(`\n[${agentName}] Working...`);
 
-  const response = await model.invoke([
-    {
-      role: "system",
-      content: instructions,
-    },
-    {
-      role: "user",
-      content: task,
-    },
-  ]);
+  const messages: BaseMessage[] = [
+    new SystemMessage(instructions),
+    new HumanMessage(task),
+  ];
+  const activeModel = options.tools?.length
+    ? model.bindTools(options.tools)
+    : model;
+  let response = await activeModel.invoke(messages);
+  const toolsByName = new Map(
+    (options.tools ?? []).map((agentTool) => [agentTool.name, agentTool]),
+  );
+
+  for (let round = 0; round < (options.maxToolRounds ?? 8); round += 1) {
+    const toolCalls = response.tool_calls ?? [];
+
+    if (toolCalls.length === 0) {
+      break;
+    }
+
+    messages.push(response);
+
+    for (const toolCall of toolCalls) {
+      const agentTool = toolsByName.get(toolCall.name);
+
+      if (!agentTool) {
+        throw new Error(`Agent requested an unknown tool: ${toolCall.name}`);
+      }
+
+      messages.push(await agentTool.invoke(toolCall));
+    }
+
+    response = await activeModel.invoke(messages);
+  }
 
   const result =
     typeof response.content === "string"

@@ -37,6 +37,27 @@ export class ApprovalManager {
     return Array.from(this.requests.values());
   }
 
+  getRequest(requestId: string): ApprovalRequest {
+    const request = this.requests.get(requestId);
+
+    if (!request) {
+      throw new Error(`Approval request not found: ${requestId}`);
+    }
+
+    return request;
+  }
+
+  loadRequests(requests: ApprovalRequest[]): void {
+    this.requests.clear();
+
+    for (const request of requests) {
+      this.requests.set(request.id, {
+        ...request,
+        requestedAt: new Date(request.requestedAt),
+      });
+    }
+  }
+
   approve(requestId: string): void {
     const request = this.requests.get(requestId);
 

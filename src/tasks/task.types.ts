@@ -15,5 +15,9 @@ export interface DevelopmentTask {
   priority: TaskPriority;
   dependsOn: string[];
   assignedAgent?: string;
+  approvalId?: string;
   status: TaskStatus;
+  result?: string;
+  error?: string;
+  attempts?: number;
 }
