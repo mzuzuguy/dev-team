@@ -52,7 +52,12 @@ async function main() {
   });
 
   // 3. Create the Orchestrator.
-  const orchestrator = new Orchestrator(registry);
+  const approvalManager = new ApprovalManager();
+
+  const orchestrator = new Orchestrator(
+    registry,
+    approvalManager,
+  );
 
   console.log("\nREGISTERED AGENTS");
   console.table(registry.getAll());

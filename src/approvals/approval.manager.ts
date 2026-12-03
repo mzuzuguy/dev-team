@@ -1,7 +1,16 @@
+
 export type ApprovalStatus =
   | "pending"
   | "approved"
   | "rejected";
+
+export interface ApprovalRequest {
+  id: string;
+  action: string;
+  description: string;
+  status: ApprovalStatus;
+  requestedAt: Date;
+}
 
 export class ApprovalManager {
   private requests: Map<string, ApprovalRequest> = new Map();
@@ -23,12 +32,36 @@ export class ApprovalManager {
 
     return approvalRequest;
   }
-}
 
-export interface ApprovalRequest {
-  id: string;
-  action: string;
-  description: string;
-  status: ApprovalStatus;
-  requestedAt: Date;
+  getAllRequests(): ApprovalRequest[] {
+    return Array.from(this.requests.values());
+  }
+
+  approve(requestId: string): void {
+    const request = this.requests.get(requestId);
+
+    if (!request) {
+      throw new Error(`Approval request not found: ${requestId}`);
+    }
+
+    if (request.status !== "pending") {
+      throw new Error(`Request has already been ${request.status}.`);
+    }
+
+    request.status = "approved";
+  }
+
+  reject(requestId: string): void {
+    const request = this.requests.get(requestId);
+
+    if (!request) {
+      throw new Error(`Approval request not found: ${requestId}`);
+    }
+
+    if (request.status !== "pending") {
+      throw new Error(`Request has already been ${request.status}.`);
+    }
+
+    request.status = "rejected";
+  }
 }

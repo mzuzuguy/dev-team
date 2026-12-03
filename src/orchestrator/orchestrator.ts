@@ -1,9 +1,11 @@
 import { AgentRegistry } from "../agents/registry.js";
+import { ApprovalManager } from "../approvals/approval.manager.js";
 import { runAgent } from "../agents/base-agent.js";
 
 export class Orchestrator {
   constructor(
     private readonly registry: AgentRegistry,
+    private readonly approvalManager: ApprovalManager,
   ) {}
 
   async delegate(
