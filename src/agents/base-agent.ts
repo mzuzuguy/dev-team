@@ -1,14 +1,10 @@
 import { model } from "../config/model.js";
 import { z } from "zod";
 
-// 1. Define the structure of a project plan.
 const projectPlanSchema = z.object({
   confirmedRequirements: z.array(z.string()),
-
   assumptionsToVerify: z.array(z.string()),
-
   questionsForOwner: z.array(z.string()),
-
   proposedTasks: z.array(
     z.object({
       id: z.string(),
@@ -20,23 +16,20 @@ const projectPlanSchema = z.object({
   ),
 });
 
-// 2. Create a TypeScript type from our schema.
 export type ProjectPlan = z.infer<typeof projectPlanSchema>;
 
-// 3. Define what our agent returns.
 export interface AgentResponse {
   agent: string;
   task: string;
-  result: ProjectPlan;
+  result: string;
 }
 
-// 4. Execute an agent.
+// General-purpose agent execution.
 export async function runAgent(
   agentName: string,
   instructions: string,
   task: string,
 ): Promise<AgentResponse> {
-
   console.log(`\n[${agentName}] Working...`);
 
   const response = await model.invoke([
@@ -50,8 +43,7 @@ export async function runAgent(
     },
   ]);
 
-  // 5. Extract the response text.
-  const responseText =
+  const result =
     typeof response.content === "string"
       ? response.content
       : response.content
@@ -60,20 +52,6 @@ export async function runAgent(
           )
           .join("");
 
-  // 6. Convert JSON text into a JavaScript object.
-  const jsonStart = responseText.indexOf("{");
-  const jsonEnd = responseText.lastIndexOf("}");
-
-  if (jsonStart === -1 || jsonEnd === -1) {
-    throw new Error("Agent did not return valid JSON.");
-  }
-
-  const jsonText = responseText.slice(jsonStart, jsonEnd + 1);
-  const parsedResponse: unknown = JSON.parse(jsonText);
-
-  // 7. Validate the response against our schema.
-  const result = projectPlanSchema.parse(parsedResponse);
-
   console.log(`[${agentName}] Finished.`);
 
   return {
@@ -81,4 +59,62 @@ export async function runAgent(
     task,
     result,
   };
+}
+
+// Project Manager execution with structured validation.
+export async function runProjectManager(
+  task: string,
+): Promise<ProjectPlan> {
+  const instructions = `
+    You are a senior software project manager.
+
+    Analyse the supplied software project.
+
+    Separate confirmed requirements from assumptions.
+    Identify questions for the project owner.
+    Break the project into manageable development tasks.
+    Give every task a unique ID.
+    Identify task dependencies.
+    Assign priorities: high, medium, or low.
+
+    Return ONLY valid JSON.
+    Include all four required fields.
+    Use empty arrays when there are no items.
+
+    Follow this exact structure:
+
+    {
+      "confirmedRequirements": [],
+      "assumptionsToVerify": [],
+      "questionsForOwner": [],
+      "proposedTasks": [
+        {
+          "id": "TASK-001",
+          "title": "Example task",
+          "description": "Description of the task",
+          "priority": "high",
+          "dependsOn": []
+        }
+      ]
+    }
+  `;
+
+  const response = await runAgent(
+    "Project Manager",
+    instructions,
+    task,
+  );
+
+  const jsonStart = response.result.indexOf("{");
+  const jsonEnd = response.result.lastIndexOf("}");
+
+  if (jsonStart === -1 || jsonEnd === -1) {
+    throw new Error("Project Manager did not return valid JSON.");
+  }
+
+  const parsed: unknown = JSON.parse(
+    response.result.slice(jsonStart, jsonEnd + 1),
+  );
+
+  return projectPlanSchema.parse(parsed);
 }

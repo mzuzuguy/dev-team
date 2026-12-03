@@ -1,42 +1,14 @@
-import { runAgent } from "./agents/base-agent.js";
+
+import { runProjectManager } from "./agents/base-agent.js";
 import { createProject } from "./projects/project.manager.js";
 import type { Project } from "./projects/project.types.js";
 import { AgentRegistry } from "./agents/registry.js";
+import { Orchestrator } from "./orchestrator/orchestrator.js";
+import { TaskManager } from "./tasks/task.manager.js";
+import { ApprovalManager } from "./approvals/approval.manager.js";
 
-// Create our agent registry.
-const registry = new AgentRegistry();
-
-// Register the Backend Developer.
-registry.register({
-  id: "backend-developer",
-  name: "Backend Developer",
-  role: "Software Engineer",
-  description: "Develops backend applications, APIs and server logic.",
-  instructions: `
-    You are a senior backend developer.
-    You specialise in API development, databases,
-    authentication and backend architecture.
-  `,
-});
-
-// Register the Frontend Developer.
-registry.register({
-  id: "frontend-developer",
-  name: "Frontend Developer",
-  role: "Software Engineer",
-  description: "Develops frontend applications and user interfaces.",
-  instructions: `
-    You are a senior frontend developer.
-    You specialise in React, TypeScript,
-    responsive design and frontend architecture.
-  `,
-});
-
-// Display registered agents.
-console.log("\nREGISTERED AGENTS");
-console.table(registry.getAll());
 async function main() {
-  // 1. Define the project.
+  // 1. Create the project.
   const project: Project = createProject({
     id: "project-001",
     name: "Panorama General Suppliers",
@@ -52,65 +24,118 @@ async function main() {
     workspacePath: "./workspaces/panorama",
   });
 
-  // 2. Give the project information to the AI agent.
-  const result = await runAgent(
-    "Project Manager",
+  // 2. Create the agent registry.
+  const registry = new AgentRegistry();
 
-    `
-        You are a senior software project manager.
+  registry.register({
+    id: "backend-developer",
+    name: "Backend Developer",
+    role: "Software Engineer",
+    description: "Develops backend applications, APIs and server logic.",
+    instructions: `
+      You are a senior backend developer.
+      You specialise in API development, databases,
+      authentication and backend architecture.
+    `,
+  });
 
-        Analyse the supplied software project.
+  registry.register({
+    id: "frontend-developer",
+    name: "Frontend Developer",
+    role: "Software Engineer",
+    description: "Develops frontend applications and user interfaces.",
+    instructions: `
+      You are a senior frontend developer.
+      You specialise in React, TypeScript,
+      responsive design and frontend architecture.
+    `,
+  });
 
-        RULES:
-        1. Separate confirmed requirements from assumptions.
-        2. Never present assumptions as confirmed facts.
-        3. Identify questions for the project owner.
-        4. Break the project into manageable development tasks.
-        5. Give every task a unique ID.
-        6. Identify dependencies between tasks.
-        7. Assign each task a priority: high, medium, or low.
+  // 3. Create the Orchestrator.
+  const orchestrator = new Orchestrator(registry);
 
-        IMPORTANT:
-        Return ONLY valid JSON.
-        Include ALL four required fields.
-        If a field has no items, return an empty array.
-        Do not use Markdown code blocks.
+  console.log("\nREGISTERED AGENTS");
+  console.table(registry.getAll());
 
-        Follow this exact structure:
-
-        {
-        "confirmedRequirements": [],
-        "assumptionsToVerify": [],
-        "questionsForOwner": [],
-        "proposedTasks": [
-            {
-            "id": "TASK-001",
-            "title": "Example task",
-            "description": "Description of the task",
-            "priority": "high",
-            "dependsOn": []
-            }
-        ]
-        }
-        `,
-
+  // 4. Generate the project plan.
+  const result = await runProjectManager(
     JSON.stringify(project, null, 2),
   );
 
-  // 3. Display the project plan.
+  // Create the Task Manager.
+const taskManager = new TaskManager();
+
+// Transfer the Project Manager's proposed tasks.
+for (const proposedTask of result.proposedTasks) {
+  taskManager.addTask({
+    ...proposedTask,
+    status: "pending",
+  });
+
+  const approvalManager = new ApprovalManager();
+
+approvalManager.requestApproval({
+  id: "APPROVAL-001",
+  action: "CREATE_FILE",
+  description: "Create the initial NestJS application structure.",
+});
+
+console.log("\nPENDING APPROVALS");
+console.table(approvalManager.getAllRequests());
+
+approvalManager.approve("APPROVAL-001");
+
+console.log("\nAFTER APPROVAL");
+console.table(approvalManager.getAllRequests());
+}
+
+// Display the tasks stored by the Task Manager.
+console.log("\nTASKS STORED IN TASK MANAGER");
+console.table(taskManager.getAllTasks());
+
+console.log("\nTASKS READY FOR EXECUTION");
+console.table(taskManager.getReadyTasks());
+
   console.log("\nPROJECT:", project.name);
 
   console.log("\nCONFIRMED REQUIREMENTS");
-  console.table(result.result.confirmedRequirements);
+  console.table(result.confirmedRequirements);
 
   console.log("\nASSUMPTIONS TO VERIFY");
-  console.table(result.result.assumptionsToVerify);
+  console.table(result.assumptionsToVerify);
 
   console.log("\nQUESTIONS FOR OWNER");
-  console.table(result.result.questionsForOwner);
+  console.table(result.questionsForOwner);
 
   console.log("\nPROPOSED TASKS");
-  console.table(result.result.proposedTasks);
+  console.table(result.proposedTasks);
+
+  // 5. Delegate work to the Backend Developer.
+  const backendResult = await orchestrator.delegate(
+    "backend-developer",
+    `
+      Project: ${project.name}
+
+      Description: ${project.description}
+
+      Technology stack: ${project.techStack.join(", ")}
+
+      Task:
+      Propose a backend architecture for this application.
+
+      Explain:
+      1. Suggested backend modules.
+      2. Database entities.
+      3. API endpoints.
+      4. Important architectural decisions.
+
+      Do not write or modify files.
+      Return your recommendations in a structured format.
+    `,
+  );
+
+  console.log("\nBACKEND DEVELOPER REPORT");
+  console.log(backendResult);
 }
 
 main().catch((error: unknown) => {

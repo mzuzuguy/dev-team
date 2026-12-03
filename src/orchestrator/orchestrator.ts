@@ -10,18 +10,18 @@ export class Orchestrator {
     agentId: string,
     task: string,
   ): Promise<string> {
-    // Find the requested agent.
+    // Find the specialist.
     const agent = this.registry.get(agentId);
 
-    console.log(`\nDelegating task to: ${agent.name}`);
+    console.log(`\n[Orchestrator] Assigning task to ${agent.name}`);
 
-    // Execute the agent.
+    // Execute the specialist.
     const response = await runAgent(
       agent.name,
       agent.instructions,
       task,
     );
 
-    return JSON.stringify(response.result, null, 2);
+    return response.result;
   }
 }
