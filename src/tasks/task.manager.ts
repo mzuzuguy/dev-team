@@ -10,6 +10,7 @@ export class TaskManager {
 
     this.tasks.set(task.id, {
       ...task,
+      dependsOn: [...task.dependsOn],
       attempts: task.attempts ?? 0,
     });
   }
@@ -20,6 +21,8 @@ export class TaskManager {
     for (const task of tasks) {
       this.addTask(task);
     }
+
+    this.validateDependencies();
   }
 
   getTask(taskId: string): DevelopmentTask {
@@ -81,18 +84,48 @@ export class TaskManager {
   }
 
   getReadyTasks(): DevelopmentTask[] {
-  return this.getAllTasks().filter((task) => {
-    // Only consider tasks that are still pending.
-    if (task.status !== "pending") {
-      return false;
+    return this.getAllTasks().filter((task) => {
+      if (task.status !== "pending") {
+        return false;
+      }
+
+      return task.dependsOn.every((dependencyId) => {
+        const dependency = this.tasks.get(dependencyId);
+        return dependency?.status === "completed";
+      });
+    });
+  }
+
+  validateDependencies(): void {
+    for (const task of this.tasks.values()) {
+      for (const dependencyId of task.dependsOn) {
+        if (!this.tasks.has(dependencyId)) {
+          throw new Error(`Task ${task.id} references unknown dependency: ${dependencyId}`);
+        }
+      }
     }
 
-    // Every dependency must be completed.
-    return task.dependsOn.every((dependencyId) => {
-      const dependency = this.getTask(dependencyId);
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
 
-      return dependency.status === "completed";
-    });
-  });
-}
+    const visit = (taskId: string): void => {
+      if (visiting.has(taskId)) {
+        throw new Error(`Circular task dependency detected at: ${taskId}`);
+      }
+      if (visited.has(taskId)) {
+        return;
+      }
+
+      visiting.add(taskId);
+      for (const dependencyId of this.tasks.get(taskId)?.dependsOn ?? []) {
+        visit(dependencyId);
+      }
+      visiting.delete(taskId);
+      visited.add(taskId);
+    };
+
+    for (const taskId of this.tasks.keys()) {
+      visit(taskId);
+    }
+  }
 }

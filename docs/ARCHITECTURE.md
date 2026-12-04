@@ -49,7 +49,7 @@ The Orchestrator coordinates assignment, approval, execution, tool-enabled agent
 
 ### `persistence/`
 
-`JsonPersistence` is a local durable adapter for the current state model. It is an adapter, not yet the application’s source of truth: startup restoration and automatic saves still need to be connected.
+`JsonPersistence` is a local durable adapter for the current state model. Startup restores projects, tasks, and approvals; the orchestrator saves important transitions. It does not provide locking or multi-process concurrency control.
 
 ### `cli.ts`
 
@@ -62,7 +62,7 @@ pending -> assigned -> awaiting_approval -> in_progress -> completed
                                       \-> failed -> pending (retry)
 ```
 
-Rejected approvals currently leave the task in `awaiting_approval`; a future state transition should explicitly mark the task rejected or cancelled. This is one of the items that should be covered by the next test pass.
+Rejected approvals mark their tasks `cancelled`. Approved tasks transition through execution, and failures may return to `pending` for another approval and attempt.
 
 ## Important boundaries
 
@@ -70,7 +70,7 @@ Rejected approvals currently leave the task in `awaiting_approval`; a future sta
 - Direct `Orchestrator.delegate()` calls do not receive local tools.
 - Approved task execution receives the tool set for the configured workspace.
 - Terminal execution is non-shell, but allowed commands can still be powerful.
-- JSON persistence does not yet provide locking or multi-process concurrency control.
+- JSON persistence does not provide locking or multi-process concurrency control.
 - No component should assume that an agent response is correct without validation.
 
 ## Extension points

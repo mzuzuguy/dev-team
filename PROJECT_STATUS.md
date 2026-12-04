@@ -18,14 +18,14 @@ project definition
   -> retry or next dependency
 ```
 
-However, this pipeline is not yet a reliable unattended development system. The main demonstration is still manually assembled, persistence is available but not wired into application startup, and there is no automated test suite.
+The CLI application now restores persisted projects, tasks, and approvals, and saves state as approvals are prepared and task executions transition. The system still requires human approval through the CLI and is not an unattended or production-ready development system.
 
 ## What has been created
 
 ### Project foundation
 
 - `Project` describes the project ID, name, description, requirements, technology stack, status, and workspace path.
-- `createProject` currently returns a validated-by-type project object but does not yet perform rich business validation.
+- `createProject` checks required text fields and collection fields, then copies the project arrays.
 
 ### Agents
 
@@ -43,6 +43,7 @@ However, this pipeline is not yet a reliable unattended development system. The 
 - Task execution records results, errors, status, and attempt count.
 - Failed tasks can be returned to `pending` for another approval and attempt.
 - `runDevelopmentCycle` coordinates preparation, execution, and retry rounds.
+- Orchestration can persist state after approval preparation, task start, task completion or failure, and retry. Rejected approvals cancel their waiting tasks.
 
 ### Tasks
 
@@ -78,14 +79,15 @@ The Terminal Tool runs approved commands with `execFile`, without a shell, insid
 ### Persistence and CLI
 
 - `JsonPersistence` loads and saves projects, tasks, and approvals.
-- Writes are performed through a temporary file followed by rename to reduce partial-write risk.
+- Startup restores projects, tasks, and approvals; writes use a temporary file followed by rename to reduce partial-write risk.
 - The CLI can inspect status, tasks, and approvals and can approve or reject persisted approval requests.
+- The application accepts an optional state-file path as its first argument and uses `DEV_TEAM_WORKSPACE` to select the task workspace.
 
 ## What is not finished
 
-### 1. Persistence integration
+### 1. Persistence reliability
 
-The persistence classes exist, but `src/index.ts` does not yet restore a project and task graph at startup or save manager state after every important transition. A restart therefore does not automatically resume a project.
+The current JSON adapter has no schema versioning, locking, multi-process coordination, or backup recovery. Saving transitions improves restart recovery but does not provide database-grade durability or concurrency safety.
 
 ### 2. Automated tests
 
@@ -142,10 +144,9 @@ The project still needs configuration validation, database-backed persistence, m
 
 ### Milestone A: make the current foundation dependable
 
-1. Integrate `JsonPersistence` into startup and every state transition.
-2. Add automated tests and a real `npm test` command.
-3. Clean up the demonstration entry point into reusable application services.
-4. Add structured events for task assignment, approval, execution, retry, and failure.
+1. Add automated tests and a real `npm test` command.
+2. Clean up the demonstration entry point into reusable application services.
+3. Add structured events for task assignment, approval, execution, retry, and failure.
 
 ### Milestone B: complete the development loop
 

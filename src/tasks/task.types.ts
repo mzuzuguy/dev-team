@@ -4,7 +4,8 @@ export type TaskStatus =
   | "in_progress"
   | "awaiting_approval"
   | "completed"
-  | "failed";
+  | "failed"
+  | "cancelled";
 
 export type TaskPriority = "high" | "medium" | "low";
 

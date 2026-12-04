@@ -69,6 +69,14 @@ async function main(): Promise<void> {
 
     await persistence.save({
       ...state,
+      tasks:
+        command === "reject"
+          ? state.tasks.map((task) =>
+              task.approvalId === approvalId
+                ? { ...task, status: "cancelled" as const }
+                : task,
+            )
+          : state.tasks,
       approvals: approvalManager.getAllRequests(),
     });
     console.log(`${command}d: ${approvalId}`);

@@ -26,6 +26,7 @@ export class Orchestrator {
     private readonly registry: AgentRegistry,
     private readonly approvalManager: ApprovalManager,
     workspacePath?: string,
+    private readonly onStateChange?: () => void | Promise<void>,
   ) {
     this.agentTools = workspacePath
       ? createAgentTools(
@@ -75,6 +76,10 @@ export class Orchestrator {
         : undefined;
 
       if (!approval || approval.status !== "approved") {
+        if (approval?.status === "rejected") {
+          taskManager.updateStatus(task.id, "cancelled");
+          await this.onStateChange?.();
+        }
         continue;
       }
 
@@ -142,6 +147,7 @@ export class Orchestrator {
     taskManager.incrementAttempts(task.id);
 
     try {
+      await this.onStateChange?.();
       const result = await this.delegate(
         task.assignedAgent!,
         [
@@ -155,10 +161,12 @@ export class Orchestrator {
       );
       taskManager.recordResult(task.id, result);
       taskManager.updateStatus(task.id, "completed");
+      await this.onStateChange?.();
       return result;
     } catch (error: unknown) {
       taskManager.recordFailure(task.id, error);
       taskManager.updateStatus(task.id, "failed");
+      await this.onStateChange?.();
       throw error;
     }
   }
@@ -174,6 +182,9 @@ export class Orchestrator {
     for (let round = 0; round < maxRounds; round += 1) {
       const approvals = this.prepareReadyTasks(taskManager);
       preparedApprovalIds.push(...approvals.map((approval) => approval.id));
+      if (approvals.length > 0) {
+        await this.onStateChange?.();
+      }
 
       await this.processApprovedTasks(taskManager);
 
@@ -183,6 +194,9 @@ export class Orchestrator {
           taskManager.retryTask(task.id);
           retriedTask = true;
         }
+      }
+      if (retriedTask) {
+        await this.onStateChange?.();
       }
 
       const hasApprovedWork = taskManager.getAllTasks().some(
@@ -206,7 +220,12 @@ export class Orchestrator {
         .map((task) => task.id),
       pendingTaskIds: taskManager
         .getAllTasks()
-        .filter((task) => task.status !== "completed" && task.status !== "failed")
+        .filter(
+          (task) =>
+            task.status !== "completed" &&
+            task.status !== "failed" &&
+            task.status !== "cancelled",
+        )
         .map((task) => task.id),
     };
   }

@@ -1,4 +1,3 @@
-
 import { runProjectManager } from "./agents/base-agent.js";
 import { createProject } from "./projects/project.manager.js";
 import type { Project } from "./projects/project.types.js";
@@ -6,14 +5,19 @@ import { AgentRegistry } from "./agents/registry.js";
 import { Orchestrator } from "./orchestrator/orchestrator.js";
 import { TaskManager } from "./tasks/task.manager.js";
 import { ApprovalManager } from "./approvals/approval.manager.js";
+import { JsonPersistence } from "./persistence/json.persistence.js";
+
+const defaultStatePath = ".dev-team/state.json";
 
 async function main() {
-  // 1. Create the project.
+  const statePath = process.argv[2] ?? defaultStatePath;
+  const persistence = new JsonPersistence(statePath);
+  const state = await persistence.load();
+
   const project: Project = createProject({
     id: "project-001",
     name: "Panorama General Suppliers",
-    description:
-      "A business management and product catalog application.",
+    description: "A business management and product catalog application.",
     requirements: [
       "Manage construction materials",
       "Manage farm equipment",
@@ -21,10 +25,11 @@ async function main() {
     ],
     techStack: ["React", "TypeScript", "NestJS", "PostgreSQL"],
     status: "planning",
-    workspacePath: "./workspaces/panorama",
+    workspacePath: process.env.DEV_TEAM_WORKSPACE ?? "./workspaces/panorama",
   });
 
-  // 2. Create the agent registry.
+  const projectToUse =
+    state.projects.find((item) => item.id === project.id) ?? project;
   const registry = new AgentRegistry();
 
   registry.register({
@@ -32,118 +37,88 @@ async function main() {
     name: "Backend Developer",
     role: "Software Engineer",
     description: "Develops backend applications, APIs and server logic.",
-    instructions: `
-      You are a senior backend developer.
-      You specialise in API development, databases,
-      authentication and backend architecture.
-    `,
+    instructions:
+      "You are a senior backend developer. Specialise in API development, databases, authentication and backend architecture.",
   });
-
   registry.register({
     id: "frontend-developer",
     name: "Frontend Developer",
     role: "Software Engineer",
     description: "Develops frontend applications and user interfaces.",
-    instructions: `
-      You are a senior frontend developer.
-      You specialise in React, TypeScript,
-      responsive design and frontend architecture.
-    `,
+    instructions:
+      "You are a senior frontend developer. Specialise in React, TypeScript, responsive design and frontend architecture.",
+  });
+  registry.register({
+    id: "tester",
+    name: "Test Engineer",
+    role: "Quality Engineer",
+    description: "Writes and runs tests and diagnoses validation failures.",
+    instructions:
+      "You are a senior test engineer. Test behavior, find regressions, and report precise structured failures.",
+  });
+  registry.register({
+    id: "code-reviewer",
+    name: "Code Reviewer",
+    role: "Reviewer",
+    description:
+      "Reviews implementation quality, security, maintainability and acceptance criteria.",
+    instructions:
+      "Review changes for correctness, security, maintainability and test coverage. Return blockers and recommendations.",
   });
 
-  // 3. Create the Orchestrator.
   const approvalManager = new ApprovalManager();
+  approvalManager.loadRequests(state.approvals);
+
+  const taskManager = new TaskManager();
+  taskManager.loadTasks(state.tasks);
+
+  const saveState = () =>
+    persistence.save({
+      projects: [projectToUse],
+      tasks: taskManager.getAllTasks(),
+      approvals: approvalManager.getAllRequests(),
+    });
 
   const orchestrator = new Orchestrator(
     registry,
     approvalManager,
-    project.workspacePath,
+    projectToUse.workspacePath,
+    saveState,
   );
 
-  console.log("\nREGISTERED AGENTS");
-  console.table(registry.getAll());
+  if (state.projects.length === 0) {
+    const result = await runProjectManager(
+      JSON.stringify(projectToUse, null, 2),
+    );
 
-  // 4. Generate the project plan.
-  const result = await runProjectManager(
-    JSON.stringify(project, null, 2),
-  );
+    for (const proposedTask of result.proposedTasks) {
+      taskManager.addTask({
+        ...proposedTask,
+        status: "pending",
+      });
+    }
 
-  // Create the Task Manager.
-const taskManager = new TaskManager();
+    await saveState();
+    console.log("\nProject planning persisted.");
+  } else {
+    console.log("\nRestored persisted project state.");
+  }
 
-// Transfer the Project Manager's proposed tasks.
-for (const proposedTask of result.proposedTasks) {
-  taskManager.addTask({
-    ...proposedTask,
-    status: "pending",
-  });
+  taskManager.validateDependencies();
+  console.log(`State: ${statePath}`);
+  console.table(taskManager.getAllTasks());
 
-  const approvalManager = new ApprovalManager();
+  const cycle = await orchestrator.runDevelopmentCycle(taskManager);
 
-approvalManager.requestApproval({
-  id: "APPROVAL-001",
-  action: "CREATE_FILE",
-  description: "Create the initial NestJS application structure.",
-});
-
-console.log("\nPENDING APPROVALS");
-console.table(approvalManager.getAllRequests());
-
-approvalManager.approve("APPROVAL-001");
-
-console.log("\nAFTER APPROVAL");
-console.table(approvalManager.getAllRequests());
-}
-
-// Display the tasks stored by the Task Manager.
-console.log("\nTASKS STORED IN TASK MANAGER");
-console.table(taskManager.getAllTasks());
-
-console.log("\nTASKS READY FOR EXECUTION");
-console.table(taskManager.getReadyTasks());
-
-  console.log("\nPROJECT:", project.name);
-
-  console.log("\nCONFIRMED REQUIREMENTS");
-  console.table(result.confirmedRequirements);
-
-  console.log("\nASSUMPTIONS TO VERIFY");
-  console.table(result.assumptionsToVerify);
-
-  console.log("\nQUESTIONS FOR OWNER");
-  console.table(result.questionsForOwner);
-
-  console.log("\nPROPOSED TASKS");
-  console.table(result.proposedTasks);
-
-  // 5. Delegate work to the Backend Developer.
-  const backendResult = await orchestrator.delegate(
-    "backend-developer",
-    `
-      Project: ${project.name}
-
-      Description: ${project.description}
-
-      Technology stack: ${project.techStack.join(", ")}
-
-      Task:
-      Propose a backend architecture for this application.
-
-      Explain:
-      1. Suggested backend modules.
-      2. Database entities.
-      3. API endpoints.
-      4. Important architectural decisions.
-
-      Do not write or modify files.
-      Return your recommendations in a structured format.
-    `,
-  );
-
-  console.log("\nBACKEND DEVELOPER REPORT");
-  console.log(backendResult);
+  await saveState();
+  console.log("\nDevelopment cycle:");
+  console.table(cycle);
 }
 
 main().catch((error: unknown) => {
-  console.error("Application failed:", error);
+  console.error(
+    "Application failed:",
+    error instanceof Error ? error.message : error,
+  );
+  process.exitCode = 1;
 });

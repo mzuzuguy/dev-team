@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DevTeamState } from "./persistence.types.js";
 import { emptyDevTeamState } from "./persistence.types.js";
@@ -17,6 +17,12 @@ export class JsonPersistence {
 
       return {
         ...parsed,
+        projects: parsed.projects.map((project) => ({ ...project })),
+        tasks: parsed.tasks.map((task) => ({
+          ...task,
+          dependsOn: Array.isArray(task.dependsOn) ? [...task.dependsOn] : [],
+          attempts: task.attempts ?? 0,
+        })),
         approvals: parsed.approvals.map((approval) => ({
           ...approval,
           requestedAt: new Date(approval.requestedAt),
@@ -36,8 +42,14 @@ export class JsonPersistence {
     const temporaryPath = `${this.filePath}.tmp-${process.pid}`;
 
     await mkdir(directory, { recursive: true });
-    await writeFile(temporaryPath, JSON.stringify(state, null, 2), "utf8");
-    await rename(temporaryPath, this.filePath);
+
+    try {
+      await writeFile(temporaryPath, JSON.stringify(state, null, 2), "utf8");
+      await rename(temporaryPath, this.filePath);
+    } catch (error: unknown) {
+      await unlink(temporaryPath).catch(() => undefined);
+      throw error;
+    }
   }
 
   private isState(value: unknown): value is DevTeamState {

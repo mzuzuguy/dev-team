@@ -58,15 +58,13 @@ npm run build
 
 ## Running the current demonstration
 
-The main entry point in `src/index.ts` demonstrates the current foundation:
+The application entry point in `src/index.ts`:
 
 1. Creates a sample project.
 2. Registers backend and frontend specialists.
-3. Creates an approval manager and orchestrator.
-4. Asks the Project Manager to produce a plan.
-5. Transfers proposed tasks to the Task Manager.
-6. Demonstrates approval requests.
-7. Delegates a backend architecture question.
+3. Restores or initializes tasks and approvals from `.dev-team/state.json`.
+4. Asks the Project Manager for a plan when no project state exists.
+5. Prepares dependency-ready tasks for approval, executes approved tasks, and persists transitions.
 
 Run it in development mode with:
 
@@ -80,7 +78,7 @@ Or after building:
 npm start
 ```
 
-The current `index.ts` is a demonstration harness, not yet the complete persisted development workflow. It does not automatically restore state or run the full task cycle on startup.
+The cycle stops at pending approvals. Approve or reject them with the CLI, then rerun the application to continue from the saved state. Pass a state-file path as the first argument to `npm run dev -- ./state.json`.
 
 ## CLI
 
