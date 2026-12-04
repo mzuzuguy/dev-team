@@ -36,7 +36,7 @@ const dashboardHtml = `<!doctype html>
   </style>
 </head>
 <body><main class="shell">
-  <header><div><h1>Development team</h1><div class="sub">Project progress and approval queue</div></div><div class="live">● Local dashboard · refreshes every 5s</div></header>
+  <header><div><h1>Development team</h1><div class="sub">Project progress and approval queue</div></div><div class="live">Local dashboard - refreshes every 5s</div></header>
   <section class="stats" id="stats"></section>
   <section class="columns">
     <div class="panel"><div class="section-head"><h2>Tasks</h2><span id="task-count" class="muted"></span></div><div id="tasks"></div></div>
@@ -54,7 +54,7 @@ function render(state){
  const count=(s)=>tasks.filter(t=>t.status===s).length;
  document.getElementById('stats').innerHTML=[['Projects',projects.length],['Total tasks',tasks.length],['Completed',count('completed')],['Needs approval',approvals.filter(a=>a.status==='pending').length]].map(([k,v])=>'<div class="card"><div class="label">'+k+'</div><div class="value">'+v+'</div></div>').join('');
  document.getElementById('task-count').textContent=tasks.length+' total';
- document.getElementById('tasks').innerHTML=tasks.length?'<table><thead><tr><th>Task</th><th>Agent</th><th>Status</th></tr></thead><tbody>'+tasks.map(t=>'<tr><td><strong>'+esc(t.title)+'</strong><div class="muted" style="margin-top:5px">'+esc(t.id)+'</div></td><td>'+esc(t.assignedAgent||'—')+'</td><td>'+badge(t.status)+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">No tasks yet</div>';
+ document.getElementById('tasks').innerHTML=tasks.length?'<table><thead><tr><th>Task</th><th>Agent</th><th>Status</th></tr></thead><tbody>'+tasks.map(t=>'<tr><td><strong>'+esc(t.title)+'</strong><div class="muted" style="margin-top:5px">'+esc(t.id)+'</div></td><td>'+esc(t.assignedAgent||'-')+'</td><td>'+badge(t.status)+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">No tasks yet</div>';
  const pending=approvals.filter(a=>a.status==='pending');
  document.getElementById('approval-count').textContent=pending.length+' pending';
  document.getElementById('approvals').innerHTML=pending.length?pending.map(a=>'<article class="approval"><div class="approval-title"><strong>'+esc(a.action)+'</strong><br>'+esc(a.description)+'</div><div class="actions"><button class="approve" data-id="'+esc(a.id)+'" data-decision="approve">Approve</button><button class="reject" data-id="'+esc(a.id)+'" data-decision="reject">Reject</button></div></article>').join(''):'<div class="empty">Nothing needs approval</div>';
@@ -86,7 +86,9 @@ function requestIsLocal(request: IncomingMessage, port: number): boolean {
   const origin = request.headers.origin;
   if (!origin) return true;
   try {
-    return isLoopback(new URL(origin).hostname === "localhost" ? "127.0.0.1" : new URL(origin).hostname);
+    const parsedOrigin = new URL(origin);
+    return parsedOrigin.protocol === "http:" &&
+      [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`].includes(parsedOrigin.host);
   } catch {
     return false;
   }
@@ -133,7 +135,7 @@ export function startWebDashboard(options: {
       }
       const approvalMatch = url.pathname.match(/^\/api\/approvals\/([^/]+)\/(approve|reject)$/);
       if (request.method === "POST" && approvalMatch) {
-        if (!request.headers["content-type"]?.startsWith("application/json")) {
+        if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] ?? "")) {
           sendJson(response, 415, { error: "Expected application/json." });
           return;
         }

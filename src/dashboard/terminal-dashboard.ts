@@ -3,6 +3,10 @@ import { stdin, stdout } from "node:process";
 import type { DevTeamState } from "../persistence/persistence.types.js";
 import type { ApprovalDecision, DashboardService } from "./dashboard.service.js";
 
+function safeTerminalText(value: string, limit = 240): string {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f\u001b]/g, " ").slice(0, limit);
+}
+
 function render(state: DevTeamState): void {
   const pending = state.approvals.filter((approval) => approval.status === "pending");
   const counts = state.tasks.reduce<Record<string, number>>((result, task) => {
@@ -16,19 +20,21 @@ function render(state: DevTeamState): void {
 
   if (state.projects.length) {
     console.log("PROJECTS");
-    for (const project of state.projects) console.log(`  ${project.name} [${project.status}] — ${project.description}`);
+    for (const project of state.projects.slice(0, 50)) console.log(`  ${safeTerminalText(project.name)} [${project.status}] - ${safeTerminalText(project.description)}`);
     console.log();
   }
 
   console.log("TASKS");
   if (!state.tasks.length) console.log("  No tasks saved.");
-  for (const task of state.tasks) {
-    console.log(`  ${task.status.padEnd(18)} ${task.id}  ${task.title}${task.assignedAgent ? `  @${task.assignedAgent}` : ""}`);
+  for (const task of state.tasks.slice(0, 100)) {
+    console.log(`  ${task.status.padEnd(18)} ${safeTerminalText(task.id, 100)}  ${safeTerminalText(task.title)}${task.assignedAgent ? `  @${safeTerminalText(task.assignedAgent, 80)}` : ""}`);
   }
+  if (state.tasks.length > 100) console.log(`  ... ${state.tasks.length - 100} more tasks`);
 
   console.log("\nPENDING APPROVALS");
   if (!pending.length) console.log("  Nothing needs approval.");
-  for (const approval of pending) console.log(`  ${approval.id}\n    ${approval.action}: ${approval.description}`);
+  for (const approval of pending.slice(0, 50)) console.log(`  ${safeTerminalText(approval.id, 100)}\n    ${safeTerminalText(approval.action, 80)}: ${safeTerminalText(approval.description)}`);
+  if (pending.length > 50) console.log(`  ... ${pending.length - 50} more approvals`);
   console.log("\nCommands: approve <id> | reject <id> | refresh | quit");
 }
 

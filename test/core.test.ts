@@ -143,4 +143,6 @@ test("web dashboard serves local state and rejects foreign origins", async (cont
   assert.match(await page.text(), /Development team/);
   const blocked = await fetch(`${baseUrl}/api/state`, { headers: { origin: "https://attacker.example" } });
   assert.equal(blocked.status, 403);
+  const wrongLocalPort = await fetch(`${baseUrl}/api/state`, { headers: { origin: "http://127.0.0.1:3000" } });
+  assert.equal(wrongLocalPort.status, 403);
 });

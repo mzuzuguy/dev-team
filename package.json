@@ -7,11 +7,11 @@
     "dev-team": "dist/cli.js"
   },
   "scripts": {
-    "test": "tsx --test test/core.test.ts",
-    "dev": "tsx watch src/index.ts",
-    "cli": "tsx src/cli.ts",
-    "dashboard": "tsx src/dashboard/cli.ts --terminal",
-    "dashboard:web": "tsx src/dashboard/cli.ts --web",
+    "test": "node --import ./src/config/os-userinfo-preload.mjs --import tsx --test test/core.test.ts",
+    "dev": "node --import ./src/config/os-userinfo-preload.mjs --import tsx --watch src/index.ts",
+    "cli": "node --import ./src/config/os-userinfo-preload.mjs --import tsx src/cli.ts",
+    "dashboard": "node --import ./src/config/os-userinfo-preload.mjs --import tsx src/dashboard/cli.ts --terminal",
+    "dashboard:web": "node --import ./src/config/os-userinfo-preload.mjs --import tsx src/dashboard/cli.ts --web",
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit"
