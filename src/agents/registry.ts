@@ -4,6 +4,7 @@ export interface AgentDefinition {
   role: string;
   description: string;
   instructions: string;
+  capabilities?: string[];
 }
 
 export class AgentRegistry {

@@ -2,7 +2,7 @@
 
 `dev-team` is an experimental autonomous software-development team written in TypeScript. Its long-term purpose is to accept a software idea, analyse it, break it into dependency-aware tasks, assign those tasks to specialist agents, request approval for important operations, modify a local workspace, run validation commands, and repeat until the project meets its acceptance criteria.
 
-The current repository contains the coordination and safety foundations for that system. It is not yet a fully autonomous software factory: persistence recovery, automated tests, review stages, and a complete end-to-end development loop are still being built.
+The repository contains a local approval-gated development workflow and baseline tests. It is not a production autonomous software factory: process isolation, durable multi-process storage, identity, operational recovery, review gates, and deployment controls remain unfinished.
 
 ## Current capabilities
 
@@ -155,13 +155,15 @@ Approved task executions receive workspace and terminal tools. Tool calls includ
 
 Workspace paths are resolved relative to the configured project workspace. The workspace tool rejects path traversal and checks existing paths and parent directories for symlink escapes.
 
-Terminal commands use `child_process.execFile` with `shell: false`, a two-minute timeout, and a ten-megabyte output limit. The current executable allowlist is:
+Terminal commands use `child_process.execFile` with `shell: false`, a two-minute timeout, argument bounds, and a ten-megabyte output limit. The current command policy permits:
 
 ```text
-git, node, npm, npx, tsc
+git status, git diff, bounded git log --oneline
+npm run test|typecheck|build
+tsc --noEmit
 ```
 
-This is an initial safety boundary, not a complete sandbox. Arguments can still make an allowed executable perform powerful operations, so human approval remains required. Do not point the tools at a sensitive directory until the permission model and isolation strategy have been strengthened.
+Each command requires task approval and argument validation. This is still not an operating-system sandbox: package scripts themselves can run arbitrary project code, and an agent process can access anything available to the host process. Use an isolated, disposable worker with restricted network and credentials before running untrusted projects.
 
 ## Development commands
 
@@ -170,7 +172,7 @@ npm run typecheck   # TypeScript validation without emitting files
 npm run build       # Compile src/ to dist/
 npm run dev         # Run the demonstration entry point with tsx watch
 npm run cli -- ...  # Run the local control CLI
-npm test            # Placeholder; automated tests are not implemented yet
+npm test            # Run baseline unit tests
 ```
 
 ## Repository conventions

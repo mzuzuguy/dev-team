@@ -37,6 +37,7 @@ async function main() {
     name: "Backend Developer",
     role: "Software Engineer",
     description: "Develops backend applications, APIs and server logic.",
+    capabilities: ["backend", "api", "database", "server", "authentication"],
     instructions:
       "You are a senior backend developer. Specialise in API development, databases, authentication and backend architecture.",
   });
@@ -45,6 +46,7 @@ async function main() {
     name: "Frontend Developer",
     role: "Software Engineer",
     description: "Develops frontend applications and user interfaces.",
+    capabilities: ["frontend", "react", "typescript", "interface", "responsive"],
     instructions:
       "You are a senior frontend developer. Specialise in React, TypeScript, responsive design and frontend architecture.",
   });
@@ -53,6 +55,7 @@ async function main() {
     name: "Test Engineer",
     role: "Quality Engineer",
     description: "Writes and runs tests and diagnoses validation failures.",
+    capabilities: ["test", "testing", "validation", "quality", "regression"],
     instructions:
       "You are a senior test engineer. Test behavior, find regressions, and report precise structured failures.",
   });
@@ -62,6 +65,7 @@ async function main() {
     role: "Reviewer",
     description:
       "Reviews implementation quality, security, maintainability and acceptance criteria.",
+    capabilities: ["review", "security", "quality", "acceptance", "maintainability"],
     instructions:
       "Review changes for correctness, security, maintainability and test coverage. Return blockers and recommendations.",
   });
@@ -84,6 +88,7 @@ async function main() {
     approvalManager,
     projectToUse.workspacePath,
     saveState,
+    projectToUse,
   );
 
   if (state.projects.length === 0) {
@@ -98,6 +103,7 @@ async function main() {
       });
     }
 
+    taskManager.validateDependencies();
     await saveState();
     console.log("\nProject planning persisted.");
   } else {

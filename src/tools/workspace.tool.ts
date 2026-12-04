@@ -65,6 +65,13 @@ export class WorkspaceTool {
   }
 
   private resolvePath(relativePath: string): string {
+    if (
+      path.isAbsolute(relativePath) ||
+      path.win32.isAbsolute(relativePath) ||
+      relativePath.includes("\0")
+    ) {
+      throw new Error(`Workspace path must be relative: ${relativePath}`);
+    }
     const target = path.resolve(this.root, relativePath);
     const relative = path.relative(this.root, target);
 

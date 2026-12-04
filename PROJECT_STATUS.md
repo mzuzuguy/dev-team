@@ -74,7 +74,7 @@ The Approval Manager supports:
 
 The Workspace Tool provides approved operations for reading files, writing files, listing directories, and creating directories. It rejects path traversal and checks symlink resolution.
 
-The Terminal Tool runs approved commands with `execFile`, without a shell, inside the configured workspace. It currently permits `git`, `node`, `npm`, `npx`, and `tsc`.
+The Terminal Tool runs approved commands with `execFile`, without a shell, with a timeout and output limit. It limits calls to selected `git` inspection operations, `npm run test|typecheck|build`, and `tsc --noEmit`.
 
 ### Persistence and CLI
 
@@ -91,7 +91,7 @@ The current JSON adapter has no schema versioning, locking, multi-process coordi
 
 ### 2. Automated tests
 
-`npm test` is still a placeholder. Unit and integration tests are needed for:
+`npm test` now runs native Node tests through `tsx`. Coverage remains incomplete; expand it to include:
 
 - Dependency readiness and invalid dependency references.
 - Approval transitions and retry behavior.
@@ -103,7 +103,7 @@ The current JSON adapter has no schema versioning, locking, multi-process coordi
 
 ### 3. Better agent assignment and shared context
 
-Assignment currently uses a small keyword heuristic. Agents do not yet receive a formal project context object, previous task results, architecture decisions, or relevant completed-task outputs in a structured way.
+Assignment still uses a keyword heuristic, now informed by optional agent capabilities. Agents receive project details and direct dependency results, but architecture decisions and a general shared-memory model remain unimplemented.
 
 ### 4. Complete development and validation loop
 
@@ -122,7 +122,7 @@ Backend and frontend definitions are demonstrated, but testing, code review, sec
 
 ### 6. Security hardening
 
-The current tools are guarded, but they are not a full operating-system sandbox. Future work must address command argument policies, resource limits, network access, secret exposure, symlink races, workspace isolation, and audit logging.
+The terminal argument policy, time/output limits, and workspace path checks reduce risk, but these tools are not an operating-system sandbox. Network isolation, secret protection, symlink race protection, per-project process isolation, and audit logging remain required.
 
 ### 7. Git integration
 
@@ -138,35 +138,31 @@ The CLI is the current human control surface. There is no HTTP API, authenticati
 
 ### 10. Production readiness
 
-The project still needs configuration validation, database-backed persistence, migrations, concurrency control, queue management, graceful shutdown, backups, deployment documentation, and a security review.
+The project is not production-ready. It still needs configuration validation, database-backed persistence and migrations, cross-process concurrency control, queue management, graceful shutdown, backups, deployment documentation, an authenticated API and identity model, monitoring, and independent security review. The JSON adapter is for local single-process development only.
 
 ## Recommended implementation order
 
 ### Milestone A: make the current foundation dependable
 
-1. Add automated tests and a real `npm test` command.
-2. Clean up the demonstration entry point into reusable application services.
-3. Add structured events for task assignment, approval, execution, retry, and failure.
+Completed in the current code: startup restoration and transition saves, dependency graph validation, project field validation, a native test command with baseline coverage, and project/dependency-result context handoff. Remaining work is greater test coverage, reusable application-service separation, structured event history, and stronger persistence guarantees.
 
 ### Milestone B: complete the development loop
 
-5. Add project context and task-result handoff between agents.
-6. Add explicit test/build commands and structured command results.
-7. Add testing and review agents.
-8. Add acceptance criteria and a loop controller that stops only when they pass or the project is blocked.
+1. Add durable test/build result records and a controller that retries with diagnostics.
+2. Formalize test, review, security-review, and release agents and gate acceptance on their results.
+3. Add acceptance criteria and a loop controller that stops only when they pass or the project is blocked.
 
 ### Milestone C: make local execution safer and reviewable
 
-9. Strengthen workspace and terminal policies.
-10. Add Git status, diff, branch, commit, and rollback services.
-11. Add audit logs, cost tracking, and concurrency limits.
+1. Add an isolated worker/container boundary with network, secret, CPU, memory, and filesystem controls; current path checks and terminal argument rules do not close symlink races or isolate processes.
+2. Add Git review and mutation services with explicit approval and rollback semantics.
+3. Add durable audit logs, cost tracking, and concurrency limits.
 
 ### Milestone D: expose and operate the system
 
-12. Replace JSON persistence with SQLite or PostgreSQL behind the same repository interface.
-13. Add an authenticated API.
-14. Build the dashboard on top of that API.
-15. Add deployment, backups, monitoring, and operational recovery.
+1. Add a repository interface and versioned database migrations with cross-process transactions and backups.
+2. Add an authenticated API, identity/authorization model, and operator interface.
+3. Add deployment automation, monitoring, restore drills, graceful shutdown, and independent security review.
 
 ## Definition of the first useful MVP
 
@@ -183,7 +179,7 @@ The first meaningful MVP should be able to:
 - Show task progress through the CLI.
 - Resume the project after a restart.
 
-The repository is not at that MVP yet. The biggest gaps are persistence integration, automated tests, structured validation, and recovery behavior.
+The repository has a local approval-gated MVP foundation, but it is not production-ready. The JSON state file and host-process tools are suitable only for a trusted single-process development setup. Production use requires the isolation, identity, persistence, operations, and review work above.
 
 ## Later product vision
 

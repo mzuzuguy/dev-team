@@ -1,9 +1,12 @@
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { DevTeamState } from "./persistence.types.js";
 import { emptyDevTeamState } from "./persistence.types.js";
 
 export class JsonPersistence {
+  private writeChain: Promise<void> = Promise.resolve();
+
   constructor(private readonly filePath: string) {}
 
   async load(): Promise<DevTeamState> {
@@ -38,18 +41,22 @@ export class JsonPersistence {
   }
 
   async save(state: DevTeamState): Promise<void> {
-    const directory = path.dirname(this.filePath);
-    const temporaryPath = `${this.filePath}.tmp-${process.pid}`;
+    const operation = this.writeChain.then(async () => {
+      const directory = path.dirname(this.filePath);
+      const temporaryPath = `${this.filePath}.tmp-${process.pid}-${randomUUID()}`;
 
-    await mkdir(directory, { recursive: true });
+      await mkdir(directory, { recursive: true });
 
-    try {
-      await writeFile(temporaryPath, JSON.stringify(state, null, 2), "utf8");
-      await rename(temporaryPath, this.filePath);
-    } catch (error: unknown) {
-      await unlink(temporaryPath).catch(() => undefined);
-      throw error;
-    }
+      try {
+        await writeFile(temporaryPath, JSON.stringify(state, null, 2), "utf8");
+        await rename(temporaryPath, this.filePath);
+      } catch (error: unknown) {
+        await unlink(temporaryPath).catch(() => undefined);
+        throw error;
+      }
+    });
+    this.writeChain = operation.catch(() => undefined);
+    return operation;
   }
 
   private isState(value: unknown): value is DevTeamState {
@@ -58,10 +65,42 @@ export class JsonPersistence {
     }
 
     const state = value as Partial<DevTeamState>;
+    if (
+      !Array.isArray(state.projects) ||
+      !Array.isArray(state.tasks) ||
+      !Array.isArray(state.approvals)
+    ) {
+      return false;
+    }
+
+    const isRecord = (item: unknown): item is Record<string, unknown> =>
+      typeof item === "object" && item !== null && !Array.isArray(item);
+    const isString = (item: unknown): item is string => typeof item === "string";
+    const isOptionalString = (item: unknown): boolean => item === undefined || isString(item);
+
     return (
-      Array.isArray(state.projects) &&
-      Array.isArray(state.tasks) &&
-      Array.isArray(state.approvals)
+      state.projects.every((item) =>
+        isRecord(item) && isString(item.id) && isString(item.name) &&
+        isString(item.description) && isString(item.workspacePath) &&
+        Array.isArray(item.requirements) && item.requirements.every(isString) &&
+        Array.isArray(item.techStack) && item.techStack.every(isString) &&
+        ["planning", "in_progress", "completed"].includes(String(item.status)),
+      ) &&
+      state.tasks.every((item) =>
+        isRecord(item) && isString(item.id) && isString(item.title) &&
+        isString(item.description) && isString(item.priority) &&
+        ["high", "medium", "low"].includes(item.priority) &&
+        Array.isArray(item.dependsOn) && item.dependsOn.every(isString) &&
+        ["pending", "assigned", "in_progress", "awaiting_approval", "completed", "failed", "cancelled"].includes(String(item.status)) &&
+        isOptionalString(item.assignedAgent) && isOptionalString(item.approvalId) &&
+        isOptionalString(item.result) && isOptionalString(item.error) &&
+        (item.attempts === undefined || (Number.isInteger(item.attempts) && Number(item.attempts) >= 0)),
+      ) &&
+      state.approvals.every((item) =>
+        isRecord(item) && isString(item.id) && isString(item.action) &&
+        isString(item.description) && ["pending", "approved", "rejected"].includes(String(item.status)) &&
+        isString(item.requestedAt) && Number.isFinite(Date.parse(item.requestedAt)),
+      )
     );
   }
 }

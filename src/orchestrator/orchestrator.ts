@@ -8,6 +8,7 @@ import { createAgentTools } from "../agents/agent-tools.js";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import { TerminalTool } from "../tools/terminal.tool.js";
 import { WorkspaceTool } from "../tools/workspace.tool.js";
+import type { Project } from "../projects/project.types.js";
 
 export interface DevelopmentCycleOptions {
   maxRounds?: number;
@@ -27,6 +28,7 @@ export class Orchestrator {
     private readonly approvalManager: ApprovalManager,
     workspacePath?: string,
     private readonly onStateChange?: () => void | Promise<void>,
+    private readonly projectContext?: Project,
   ) {
     this.agentTools = workspacePath
       ? createAgentTools(
@@ -151,8 +153,25 @@ export class Orchestrator {
       const result = await this.delegate(
         task.assignedAgent!,
         [
+          ...(this.projectContext
+            ? [
+                "Project context:",
+                JSON.stringify({
+                  name: this.projectContext.name,
+                  description: this.projectContext.description,
+                  requirements: this.projectContext.requirements,
+                  techStack: this.projectContext.techStack,
+                }, null, 2),
+              ]
+            : []),
           `Task: ${task.title}`,
           task.description,
+          ...task.dependsOn.flatMap((dependencyId) => {
+            const dependency = taskManager.getTask(dependencyId);
+            return dependency.result
+              ? [`Completed dependency ${dependency.id} (${dependency.title}):`, dependency.result]
+              : [];
+          }),
           "",
           `Approved execution ID: ${task.approvalId}`,
           "Pass that approval ID to every workspace or terminal tool call.",
@@ -260,13 +279,13 @@ export class Orchestrator {
     }
 
     return agents.reduce((best, candidate) => {
-      const candidateText = `${candidate.name} ${candidate.role} ${candidate.description}`
+      const candidateText = `${candidate.name} ${candidate.role} ${candidate.description} ${(candidate.capabilities ?? []).join(" ")}`
         .toLowerCase();
       const score = candidateText
         .split(/[^a-z0-9]+/)
         .filter((word) => word.length > 2 && taskText.includes(word))
         .length;
-      const bestText = `${best.name} ${best.role} ${best.description}`.toLowerCase();
+      const bestText = `${best.name} ${best.role} ${best.description} ${(best.capabilities ?? []).join(" ")}`.toLowerCase();
       const bestScore = bestText
         .split(/[^a-z0-9]+/)
         .filter((word) => word.length > 2 && taskText.includes(word))

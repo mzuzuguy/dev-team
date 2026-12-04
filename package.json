@@ -7,7 +7,7 @@
     "dev-team": "dist/cli.js"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "tsx --test test/core.test.ts",
     "dev": "tsx watch src/index.ts",
     "cli": "tsx src/cli.ts",
     "build": "tsc",
@@ -18,6 +18,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@google/genai": "^3.6.1",
     "@langchain/core": "^1.5.1",

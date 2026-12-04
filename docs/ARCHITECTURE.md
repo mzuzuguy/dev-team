@@ -45,7 +45,7 @@ The Orchestrator coordinates assignment, approval, execution, tool-enabled agent
 
 ### `tools/`
 
-`WorkspaceTool` resolves paths below a configured root and validates existing real paths. `TerminalTool` executes a small allowlist of binaries with no shell, a timeout, and an output limit. `approval.guard.ts` enforces approved task or operation requests.
+`WorkspaceTool` resolves paths below a configured root and validates existing real paths. `TerminalTool` executes a narrow command/argument policy with no shell, a timeout, argument bounds, hidden child windows, and an output limit. `approval.guard.ts` enforces approved task or operation requests. Neither is an operating-system sandbox; package scripts and host process permissions remain trusted.
 
 ### `persistence/`
 
