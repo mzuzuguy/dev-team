@@ -1,1 +1,189 @@
 # dev-team
+
+`dev-team` is an experimental autonomous software-development team written in TypeScript. Its long-term purpose is to accept a software idea, analyse it, break it into dependency-aware tasks, assign those tasks to specialist agents, request approval for important operations, modify a local workspace, run validation commands, and repeat until the project meets its acceptance criteria.
+
+The current repository contains the coordination and safety foundations for that system. It is not yet a fully autonomous software factory: persistence recovery, automated tests, review stages, and a complete end-to-end development loop are still being built.
+
+## Current capabilities
+
+- Project and project-plan data types.
+- Project Manager execution with Zod-validated structured output.
+- Agent registry for specialist definitions.
+- Orchestrator delegation and basic automatic task assignment.
+- Dependency-aware task readiness checks.
+- Approval requests with pending, approved, and rejected states.
+- Approval-gated task execution with retry and failure tracking.
+- LangChain tool calls for approved task executions.
+- Workspace-scoped file operations.
+- Non-shell terminal execution with an executable allowlist.
+- JSON persistence primitives for projects, tasks, and approvals.
+- A small CLI for inspecting and changing persisted approval state.
+
+See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the honest implementation status and remaining work. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component relationships.
+
+## Requirements
+
+- Node.js 20 or newer is recommended.
+- npm.
+- A Google Generative AI API key for agent execution.
+
+The current model adapter uses `@langchain/google` and reads the following environment variables:
+
+```env
+GOOGLE_API_KEY=your-api-key
+GOOGLE_MODEL=gemini-3.5-flash-lite
+```
+
+`GOOGLE_MODEL` is optional; the shown value is the current default in `src/config/model.ts`.
+
+Create a local `.env` file with those values before running the AI-backed application. Do not commit `.env` or API keys.
+
+## Installation
+
+```bash
+npm install
+```
+
+Check the TypeScript project:
+
+```bash
+npm run typecheck
+```
+
+Build compiled JavaScript into `dist/`:
+
+```bash
+npm run build
+```
+
+## Running the current demonstration
+
+The main entry point in `src/index.ts` demonstrates the current foundation:
+
+1. Creates a sample project.
+2. Registers backend and frontend specialists.
+3. Creates an approval manager and orchestrator.
+4. Asks the Project Manager to produce a plan.
+5. Transfers proposed tasks to the Task Manager.
+6. Demonstrates approval requests.
+7. Delegates a backend architecture question.
+
+Run it in development mode with:
+
+```bash
+npm run dev
+```
+
+Or after building:
+
+```bash
+npm start
+```
+
+The current `index.ts` is a demonstration harness, not yet the complete persisted development workflow. It does not automatically restore state or run the full task cycle on startup.
+
+## CLI
+
+The CLI operates on the JSON state format used by `JsonPersistence`. By default it reads `.dev-team/state.json`; a different state file can be supplied as the final argument.
+
+Show help:
+
+```bash
+npm run cli -- --help
+```
+
+Inspect state:
+
+```bash
+npm run cli -- status
+npm run cli -- tasks
+npm run cli -- approvals
+```
+
+Approve or reject a request:
+
+```bash
+npm run cli -- approve APPROVAL_ID
+npm run cli -- reject APPROVAL_ID
+```
+
+Use another state file:
+
+```bash
+npm run cli -- approvals ./path/to/state.json
+```
+
+The package also declares `dev-team` as a compiled binary after `npm run build`, although the local development command above is the most direct way to use the CLI in this repository.
+
+## Architecture overview
+
+The main runtime components are:
+
+| Component | Responsibility |
+| --- | --- |
+| `Project` | Describes the software project, requirements, stack, status, and workspace. |
+| `runProjectManager` | Asks an LLM to analyse the project and validates its plan. |
+| `AgentRegistry` | Stores specialist agent definitions. |
+| `TaskManager` | Stores tasks, dependencies, statuses, results, errors, and attempts. |
+| `ApprovalManager` | Stores approval requests and decisions. |
+| `Orchestrator` | Assigns tasks, requests approval, delegates work, and runs retries. |
+| `WorkspaceTool` | Reads and writes only inside a configured workspace. |
+| `TerminalTool` | Runs approved commands without shell interpretation. |
+| `runAgent` | Executes an agent and handles LangChain tool calls. |
+| `JsonPersistence` | Loads and atomically saves a JSON state document. |
+| `cli.ts` | Provides basic human control over persisted state. |
+
+More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Approval model
+
+Tasks transition through states such as `pending`, `assigned`, `awaiting_approval`, `in_progress`, `completed`, and `failed`.
+
+The intended flow is:
+
+```text
+pending task
+  -> assigned to an agent
+  -> approval request created
+  -> human approves or rejects
+  -> approved task executes
+  -> completed or failed
+  -> failed task may be retried with a fresh approval
+```
+
+Approved task executions receive workspace and terminal tools. Tool calls include the task approval ID, and the tools still enforce the approval status. The current approval guard treats an approved `EXECUTE_TASK` request as authorization for the tools used during that task. This policy will become more granular as the permission model matures.
+
+## Workspace and terminal safety
+
+Workspace paths are resolved relative to the configured project workspace. The workspace tool rejects path traversal and checks existing paths and parent directories for symlink escapes.
+
+Terminal commands use `child_process.execFile` with `shell: false`, a two-minute timeout, and a ten-megabyte output limit. The current executable allowlist is:
+
+```text
+git, node, npm, npx, tsc
+```
+
+This is an initial safety boundary, not a complete sandbox. Arguments can still make an allowed executable perform powerful operations, so human approval remains required. Do not point the tools at a sensitive directory until the permission model and isolation strategy have been strengthened.
+
+## Development commands
+
+```bash
+npm run typecheck   # TypeScript validation without emitting files
+npm run build       # Compile src/ to dist/
+npm run dev         # Run the demonstration entry point with tsx watch
+npm run cli -- ...  # Run the local control CLI
+npm test            # Placeholder; automated tests are not implemented yet
+```
+
+## Repository conventions
+
+- Source files use ESM imports with `.js` suffixes because the project uses NodeNext module resolution.
+- TypeScript source lives under `src/`.
+- Generated JavaScript and declarations belong in `dist/` and should not be edited manually.
+- Secrets belong in local environment files and must not be committed.
+- New filesystem or terminal capabilities must remain workspace-scoped and approval-gated.
+- New manager state should have a persistence representation before it becomes part of the long-running workflow.
+
+## License and project status
+
+The package currently has an ISC license field but no separate license document. This is an early-stage internal project and should be treated as experimental software until security, testing, persistence, and recovery work is complete.
