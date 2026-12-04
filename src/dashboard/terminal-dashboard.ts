@@ -28,6 +28,8 @@ function render(state: DevTeamState): void {
   if (!state.tasks.length) console.log("  No tasks saved.");
   for (const task of state.tasks.slice(0, 100)) {
     console.log(`  ${task.status.padEnd(18)} ${safeTerminalText(task.id, 100)}  ${safeTerminalText(task.title)}${task.assignedAgent ? `  @${safeTerminalText(task.assignedAgent, 80)}` : ""}`);
+    const latest = task.activity?.at(-1);
+    if (latest) console.log(`    ${safeTerminalText(latest.message, 180)}`);
   }
   if (state.tasks.length > 100) console.log(`  ... ${state.tasks.length - 100} more tasks`);
 
@@ -35,7 +37,10 @@ function render(state: DevTeamState): void {
   if (!pending.length) console.log("  Nothing needs approval.");
   for (const approval of pending.slice(0, 50)) console.log(`  ${safeTerminalText(approval.id, 100)}\n    ${safeTerminalText(approval.action, 80)}: ${safeTerminalText(approval.description)}`);
   if (pending.length > 50) console.log(`  ... ${pending.length - 50} more approvals`);
-  console.log("\nCommands: approve <id> | reject <id> | refresh | quit");
+  console.log("\nCommands: new project | approve <id> | reject <id> | refresh | quit");
+  if (state.projects.some((project) => project.status === "planning")) {
+    console.log("Projects in planning are sent to agents when you run: npm run dev");
+  }
 }
 
 export async function runTerminalDashboard(service: DashboardService): Promise<void> {
@@ -57,12 +62,30 @@ export async function runTerminalDashboard(service: DashboardService): Promise<v
         current = await service.getSnapshot();
         continue;
       }
+      if (command === "new" && parts[0] === "project") {
+        const name = (await readline.question("Project name: ")).trim();
+        const description = (await readline.question("What should the agents build? ")).trim();
+        const requirements = (await readline.question("Requirements (comma separated, optional): "))
+          .split(",").map((value) => value.trim()).filter(Boolean);
+        const techStack = (await readline.question("Technology stack (comma separated, optional): "))
+          .split(",").map((value) => value.trim()).filter(Boolean);
+        const workspacePath = (await readline.question("Workspace folder (optional): ")).trim();
+        current = await service.createProject({
+          name,
+          description,
+          requirements,
+          techStack,
+          workspacePath: workspacePath || undefined,
+        });
+        console.log("Project brief saved. Run npm run dev to have agents plan it.");
+        continue;
+      }
       if ((command === "approve" || command === "reject") && parts.length === 1) {
         current = await service.decide(parts[0]!, command as ApprovalDecision);
         console.log(`Approval ${command}d.`);
         continue;
       }
-      console.log("Use: approve <id>, reject <id>, refresh, or quit.");
+      console.log("Use: new project, approve <id>, reject <id>, refresh, or quit.");
       await readline.question("Press Enter to continue.");
       current = await service.getSnapshot();
     }

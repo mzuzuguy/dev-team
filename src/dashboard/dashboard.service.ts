@@ -1,6 +1,17 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { ApprovalManager } from "../approvals/approval.manager.js";
 import { JsonPersistence } from "../persistence/json.persistence.js";
 import type { DevTeamState } from "../persistence/persistence.types.js";
+import { createProject } from "../projects/project.manager.js";
+
+const projectSubmissionSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().min(1).max(5000),
+  requirements: z.array(z.string().trim().min(1).max(500)).max(100),
+  techStack: z.array(z.string().trim().min(1).max(100)).max(50),
+  workspacePath: z.string().trim().min(1).max(500).optional(),
+});
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -11,6 +22,31 @@ export class DashboardService {
 
   getSnapshot(): Promise<DevTeamState> {
     return this.persistence.load();
+  }
+
+  createProject(input: unknown): Promise<DevTeamState> {
+    const operation = this.mutationQueue.then(async () => {
+      const submission = projectSubmissionSchema.parse(input);
+      const state = await this.persistence.load();
+      const id = randomUUID();
+      const workspacePath = submission.workspacePath ??
+        `./workspaces/${submission.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project"}-${id.slice(0, 8)}`;
+      const project = createProject({
+        ...submission,
+        workspacePath,
+        id: `project-${id}`,
+        status: "planning",
+      });
+      const nextState = { ...state, projects: [...state.projects, project] };
+      await this.persistence.save(nextState);
+      return nextState;
+    });
+
+    this.mutationQueue = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    return operation;
   }
 
   decide(approvalId: string, decision: ApprovalDecision): Promise<DevTeamState> {
@@ -28,14 +64,24 @@ export class DashboardService {
       const nextState: DevTeamState = {
         ...state,
         approvals: approvalManager.getAllRequests(),
-        tasks:
-          decision === "reject"
-            ? state.tasks.map((task) =>
-                task.approvalId === approvalId
-                  ? { ...task, status: "cancelled" as const }
-                  : task,
-              )
-            : state.tasks,
+        tasks: state.tasks.map((task) => {
+          if (task.approvalId !== approvalId) return task;
+          const message = decision === "approve"
+            ? "Approval granted; task will start on the next agent run."
+            : "Approval was rejected; task cancelled.";
+          return {
+            ...task,
+            ...(decision === "reject" ? { status: "cancelled" as const } : {}),
+            activity: [
+              ...(task.activity ?? []),
+              {
+                at: new Date().toISOString(),
+                stage: decision === "reject" ? "cancelled" as const : "awaiting_approval" as const,
+                message,
+              },
+            ].slice(-100),
+          };
+        }),
       };
 
       await this.persistence.save(nextState);

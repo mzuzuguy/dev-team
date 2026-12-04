@@ -1,4 +1,4 @@
-import type { DevelopmentTask, TaskStatus } from "./task.types.js";
+import type { DevelopmentTask, TaskActivityStage, TaskStatus } from "./task.types.js";
 
 export class TaskManager {
   private tasks: Map<string, DevelopmentTask> = new Map();
@@ -11,6 +11,7 @@ export class TaskManager {
     this.tasks.set(task.id, {
       ...task,
       dependsOn: [...task.dependsOn],
+      activity: task.activity ? task.activity.map((entry) => ({ ...entry })) : [],
       attempts: task.attempts ?? 0,
     });
   }
@@ -56,6 +57,14 @@ export class TaskManager {
     const task = this.getTask(taskId);
 
     task.error = error instanceof Error ? error.message : String(error);
+    this.recordActivity(taskId, "failed", "Agent execution failed.");
+  }
+
+  recordActivity(taskId: string, stage: TaskActivityStage, message: string): void {
+    const task = this.getTask(taskId);
+    const activity = task.activity ?? (task.activity = []);
+    activity.push({ at: new Date().toISOString(), stage, message: message.slice(0, 300) });
+    if (activity.length > 100) activity.splice(0, activity.length - 100);
   }
 
   incrementAttempts(taskId: string): void {
@@ -74,6 +83,7 @@ export class TaskManager {
     task.status = "pending";
     task.error = undefined;
     task.approvalId = undefined;
+    this.recordActivity(taskId, "retry", `Retry queued (attempt ${(task.attempts ?? 0) + 1}).`);
   }
 
   assignTask(taskId: string, agentId: string): void {
@@ -81,10 +91,14 @@ export class TaskManager {
 
     task.assignedAgent = agentId;
     task.status = "assigned";
+    this.recordActivity(taskId, "assigned", `Assigned to ${agentId}.`);
   }
 
-  getReadyTasks(): DevelopmentTask[] {
+  getReadyTasks(projectId?: string): DevelopmentTask[] {
     return this.getAllTasks().filter((task) => {
+      if (projectId && task.projectId !== projectId) {
+        return false;
+      }
       if (task.status !== "pending") {
         return false;
       }

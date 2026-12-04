@@ -9,8 +9,25 @@ export type TaskStatus =
 
 export type TaskPriority = "high" | "medium" | "low";
 
+export type TaskActivityStage =
+  | "assigned"
+  | "awaiting_approval"
+  | "running"
+  | "tool"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "retry";
+
+export interface TaskActivity {
+  at: string;
+  stage: TaskActivityStage;
+  message: string;
+}
+
 export interface DevelopmentTask {
   id: string;
+  projectId?: string;
   title: string;
   description: string;
   priority: TaskPriority;
@@ -21,4 +38,5 @@ export interface DevelopmentTask {
   result?: string;
   error?: string;
   attempts?: number;
+  activity?: TaskActivity[];
 }

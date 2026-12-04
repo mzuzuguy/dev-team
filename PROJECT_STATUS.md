@@ -50,6 +50,7 @@ See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the target architectu
 ### Tasks
 
 Tasks include title, description, priority, dependencies, assigned agent, approval ID, status, result, error, and attempts.
+They also retain a bounded activity history that the dashboards can display while the state refreshes.
 
 The Task Manager supports:
 
@@ -90,6 +91,7 @@ The Terminal Tool runs approved commands with `execFile`, without a shell, with 
 - A browser dashboard serves project, task, and approval state from the JSON store and supports approval decisions on loopback.
 - A terminal dashboard displays the same state and supports approve/reject/refresh commands.
 - Both interfaces share the dashboard service so approval transitions have the same persistence behavior.
+- Both interfaces can save project briefs; `npm run dev` plans saved projects and tags generated tasks to each project and workspace.
 
 ## What is not finished
 

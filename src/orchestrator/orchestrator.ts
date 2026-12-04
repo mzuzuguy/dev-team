@@ -29,6 +29,7 @@ export class Orchestrator {
     workspacePath?: string,
     private readonly onStateChange?: () => void | Promise<void>,
     private readonly projectContext?: Project,
+    private readonly projectId?: string,
   ) {
     this.agentTools = workspacePath
       ? createAgentTools(
@@ -44,7 +45,7 @@ export class Orchestrator {
   assignReadyTasks(taskManager: TaskManager): DevelopmentTask[] {
     const assignedTasks: DevelopmentTask[] = [];
 
-    for (const task of taskManager.getReadyTasks()) {
+    for (const task of taskManager.getReadyTasks(this.projectId)) {
       const agent = this.selectAgent(task);
       taskManager.assignTask(task.id, agent.id);
       assignedTasks.push(task);
@@ -69,6 +70,7 @@ export class Orchestrator {
     const results: string[] = [];
 
     for (const task of taskManager.getAllTasks()) {
+      if (this.projectId && task.projectId !== this.projectId) continue;
       if (task.status !== "awaiting_approval") {
         continue;
       }
@@ -105,7 +107,7 @@ export class Orchestrator {
 
     if (
       task.status === "pending" &&
-      !taskManager.getReadyTasks().some((readyTask) => readyTask.id === taskId)
+      !taskManager.getReadyTasks(this.projectId).some((readyTask) => readyTask.id === taskId)
     ) {
       throw new Error(`Task dependencies are not complete: ${taskId}`);
     }
@@ -119,6 +121,7 @@ export class Orchestrator {
 
     task.approvalId = approval.id;
     taskManager.updateStatus(task.id, "awaiting_approval");
+    taskManager.recordActivity(task.id, "awaiting_approval", "Waiting for approval to start.");
     return approval;
   }
 
@@ -147,6 +150,7 @@ export class Orchestrator {
 
     taskManager.updateStatus(task.id, "in_progress");
     taskManager.incrementAttempts(task.id);
+    taskManager.recordActivity(task.id, "running", `Attempt ${task.attempts}: agent started work.`);
 
     try {
       await this.onStateChange?.();
@@ -177,9 +181,26 @@ export class Orchestrator {
           "Pass that approval ID to every workspace or terminal tool call.",
         ].join("\n\n"),
         this.agentTools,
+        async (toolName, phase) => {
+          const toolLabels: Record<string, string> = {
+            read_workspace_file: "Read a workspace file",
+            write_workspace_file: "Wrote a workspace file",
+            list_workspace_directory: "Listed a workspace directory",
+            create_workspace_directory: "Created a workspace directory",
+            run_workspace_command: "Ran an approved workspace command",
+          };
+          const label = toolLabels[toolName] ?? "Used an approved tool";
+          taskManager.recordActivity(
+            task.id,
+            "tool",
+            phase === "started" ? `${label} (started).` : `${label} (completed).`,
+          );
+          await this.onStateChange?.();
+        },
       );
       taskManager.recordResult(task.id, result);
       taskManager.updateStatus(task.id, "completed");
+      taskManager.recordActivity(task.id, "completed", "Agent finished and returned a result.");
       await this.onStateChange?.();
       return result;
     } catch (error: unknown) {
@@ -197,6 +218,10 @@ export class Orchestrator {
     const maxRounds = options.maxRounds ?? 10;
     const maxAttempts = options.maxAttempts ?? 3;
     const preparedApprovalIds: string[] = [];
+    const cycleTasks = () =>
+      taskManager
+        .getAllTasks()
+        .filter((task) => !this.projectId || task.projectId === this.projectId);
 
     for (let round = 0; round < maxRounds; round += 1) {
       const approvals = this.prepareReadyTasks(taskManager);
@@ -208,7 +233,7 @@ export class Orchestrator {
       await this.processApprovedTasks(taskManager);
 
       let retriedTask = false;
-      for (const task of taskManager.getAllTasks()) {
+      for (const task of cycleTasks()) {
         if (task.status === "failed" && (task.attempts ?? 0) < maxAttempts) {
           taskManager.retryTask(task.id);
           retriedTask = true;
@@ -218,7 +243,7 @@ export class Orchestrator {
         await this.onStateChange?.();
       }
 
-      const hasApprovedWork = taskManager.getAllTasks().some(
+      const hasApprovedWork = cycleTasks().some(
         (task) => task.status === "awaiting_approval" && task.approvalId,
       );
 
@@ -229,16 +254,13 @@ export class Orchestrator {
 
     return {
       preparedApprovalIds,
-      completedTaskIds: taskManager
-        .getAllTasks()
+      completedTaskIds: cycleTasks()
         .filter((task) => task.status === "completed")
         .map((task) => task.id),
-      failedTaskIds: taskManager
-        .getAllTasks()
+      failedTaskIds: cycleTasks()
         .filter((task) => task.status === "failed")
         .map((task) => task.id),
-      pendingTaskIds: taskManager
-        .getAllTasks()
+      pendingTaskIds: cycleTasks()
         .filter(
           (task) =>
             task.status !== "completed" &&
@@ -253,6 +275,7 @@ export class Orchestrator {
     agentId: string,
     task: string,
     tools: StructuredToolInterface[] = [],
+    onToolCall?: (toolName: string, phase: "started" | "completed") => void | Promise<void>,
   ): Promise<string> {
     // Find the specialist.
     const agent = this.registry.get(agentId);
@@ -264,7 +287,7 @@ export class Orchestrator {
       agent.name,
       agent.instructions,
       task,
-      { tools },
+      { tools, onToolCall },
     );
 
     return response.result;

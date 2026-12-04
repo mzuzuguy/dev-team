@@ -13,6 +13,7 @@ The repository contains a local approval-gated development workflow and baseline
 - Dependency-aware task readiness checks.
 - Approval requests with pending, approved, and rejected states.
 - Approval-gated task execution with retry and failure tracking.
+- Per-task activity history for assignment, approval, execution, tool use, results, and retries.
 - LangChain tool calls for approved task executions.
 - Workspace-scoped file operations.
 - Non-shell terminal execution with an executable allowlist.
@@ -121,7 +122,7 @@ Run the terminal dashboard against the default state file:
 npm run dashboard
 ```
 
-The terminal view lists projects, tasks, and pending approvals. Enter `approve <approval-id>`, `reject <approval-id>`, `refresh`, or `quit`.
+The terminal view lists projects, tasks, and pending approvals. Enter `new project` and answer the prompts to give the agents a project brief. Enter `approve <approval-id>`, `reject <approval-id>`, `refresh`, or `quit` for other actions.
 
 Run the browser dashboard locally:
 
@@ -129,7 +130,7 @@ Run the browser dashboard locally:
 npm run dashboard:web
 ```
 
-Open the printed `127.0.0.1` URL. It refreshes state every five seconds and lets you approve or reject pending requests. The server binds to loopback only. Choose another state file or port with `npm run dashboard:web -- --state=./state.json --port=4174`.
+Open the printed `127.0.0.1` URL. Use **Tell the agents about a project** to enter a name, brief, requirements, technology stack, and optional workspace. It refreshes state every five seconds and lets you approve or reject pending requests. After saving a brief, run `npm run dev` to have the Project Manager create tasks; approved specialist tasks then receive that project's context and workspace. The server binds to loopback only. Choose another state file or port with `npm run dashboard:web -- --state=./state.json --port=4174`.
 
 The package also declares `dev-team` as a compiled binary after `npm run build`, although the local development command above is the most direct way to use the CLI in this repository.
 

@@ -88,12 +88,20 @@ export class JsonPersistence {
       ) &&
       state.tasks.every((item) =>
         isRecord(item) && isString(item.id) && isString(item.title) &&
+        (item.projectId === undefined || isString(item.projectId)) &&
         isString(item.description) && isString(item.priority) &&
         ["high", "medium", "low"].includes(item.priority) &&
         Array.isArray(item.dependsOn) && item.dependsOn.every(isString) &&
         ["pending", "assigned", "in_progress", "awaiting_approval", "completed", "failed", "cancelled"].includes(String(item.status)) &&
         isOptionalString(item.assignedAgent) && isOptionalString(item.approvalId) &&
         isOptionalString(item.result) && isOptionalString(item.error) &&
+        (item.activity === undefined || (
+          Array.isArray(item.activity) && item.activity.every((entry) =>
+            isRecord(entry) && isString(entry.at) && Number.isFinite(Date.parse(entry.at)) &&
+            isString(entry.message) &&
+            ["assigned", "awaiting_approval", "running", "tool", "completed", "failed", "cancelled", "retry"].includes(String(entry.stage)),
+          )
+        )) &&
         (item.attempts === undefined || (Number.isInteger(item.attempts) && Number(item.attempts) >= 0)),
       ) &&
       state.approvals.every((item) =>

@@ -12,6 +12,7 @@ import { TerminalTool } from "../src/tools/terminal.tool.js";
 import { loadRuntimeConfig } from "../src/config/runtime.js";
 import { DashboardService } from "../src/dashboard/dashboard.service.js";
 import { startWebDashboard } from "../src/dashboard/web-dashboard.js";
+import { addProjectPlanTasks } from "../src/projects/project-planner.js";
 
 function task(id: string, dependsOn: string[] = []): DevelopmentTask {
   return {
@@ -33,6 +34,27 @@ test("task readiness follows completed dependencies and rejects invalid graphs",
 
   assert.throws(() => manager.loadTasks([task("a", ["missing"])]), /unknown dependency/);
   assert.throws(() => manager.loadTasks([task("a", ["b"]), task("b", ["a"])]), /Circular/);
+});
+
+test("project plans get project-scoped task IDs and ownership", () => {
+  const manager = new TaskManager();
+  const project = {
+    id: "project-a",
+    name: "A",
+    description: "Project A",
+    requirements: [],
+    techStack: [],
+    status: "planning" as const,
+    workspacePath: "./workspaces/a",
+  };
+  const created = addProjectPlanTasks(project, [
+    { id: "TASK-1", title: "Foundation", description: "Set up", priority: "high", dependsOn: [] },
+    { id: "TASK-2", title: "API", description: "Build API", priority: "medium", dependsOn: ["TASK-1"] },
+  ], manager);
+  assert.equal(created[0]?.projectId, "project-a");
+  assert.equal(created[1]?.dependsOn[0], "project-a:TASK-1");
+  assert.deepEqual(manager.getReadyTasks("project-b"), []);
+  assert.deepEqual(manager.getReadyTasks("project-a").map(({ id }) => id), ["project-a:TASK-1"]);
 });
 
 test("approval requests only allow one terminal decision", () => {
@@ -130,6 +152,21 @@ test("dashboard approval decisions persist and cancel rejected tasks", async (co
   const state = await persistence.load();
   assert.equal(state.approvals[0]?.status, "rejected");
   assert.equal(state.tasks[0]?.status, "cancelled");
+  assert.match(state.tasks[0]?.activity?.at(-1)?.message ?? "", /rejected/);
+});
+
+test("dashboard project submission saves a planning brief in its own workspace", async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "dev-team-project-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const service = new DashboardService(new JsonPersistence(path.join(directory, "state.json")));
+  const state = await service.createProject({
+    name: "Supplier portal",
+    description: "Manage suppliers and catalogues.",
+    requirements: ["Search the catalogue"],
+    techStack: ["React", "PostgreSQL"],
+  });
+  assert.equal(state.projects[0]?.status, "planning");
+  assert.match(state.projects[0]?.workspacePath ?? "", /^\.\/workspaces\/supplier-portal-/);
 });
 
 test("web dashboard serves local state and rejects foreign origins", async (context) => {
@@ -140,9 +177,55 @@ test("web dashboard serves local state and rejects foreign origins", async (cont
   const baseUrl = `http://127.0.0.1:${dashboard.port}`;
   const page = await fetch(baseUrl);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Development team/);
+  const html = await page.text();
+  assert.match(html, /Project dashboard/);
+  assert.match(html, /Agent activity/);
+  assert.match(html, /Total tasks/);
+  assert.match(html, /Awaiting approval/);
+  assert.match(html, /Completed/);
+  assert.match(html, /Dark mode/);
+  assert.match(html, /dev-team-theme/);
+  const scriptStart = html.indexOf("<script>") + "<script>".length;
+  const scriptEnd = html.indexOf("</script>", scriptStart);
+  const clientScript = html.slice(scriptStart, scriptEnd);
+  assert.doesNotThrow(() => new Function(clientScript));
+  const elements = new Map<string, { innerHTML: string; textContent: string; setAttribute: () => void; addEventListener: () => void }>();
+  const fakeDocument = {
+    documentElement: { dataset: {} as Record<string, string> },
+    getElementById(id: string) {
+      if (!elements.has(id)) elements.set(id, { innerHTML: "", textContent: "", setAttribute: () => {}, addEventListener: () => {} });
+      return elements.get(id)!;
+    },
+    addEventListener() {},
+  };
+  const fakeFetch = async () => ({ ok: true, json: async () => ({ projects: [], tasks: [], approvals: [] }) });
+  new Function("document", "matchMedia", "localStorage", "fetch", "setInterval", "FormData", clientScript)(
+    fakeDocument,
+    () => ({ matches: false }),
+    { getItem: () => null, setItem: () => {} },
+    fakeFetch,
+    () => 0,
+    class {},
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((elements.get("stats")?.innerHTML.match(/class="card"/g) ?? []).length, 8);
+  assert.match(elements.get("agent-activity")?.innerHTML ?? "", /Agent updates appear here/);
   const blocked = await fetch(`${baseUrl}/api/state`, { headers: { origin: "https://attacker.example" } });
   assert.equal(blocked.status, 403);
   const wrongLocalPort = await fetch(`${baseUrl}/api/state`, { headers: { origin: "http://127.0.0.1:3000" } });
   assert.equal(wrongLocalPort.status, 403);
+  const created = await fetch(`${baseUrl}/api/projects`, {
+    method: "POST",
+    headers: { origin: baseUrl, "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Dashboard project",
+      description: "A project entered through the web dashboard.",
+      requirements: ["Store project briefs"],
+      techStack: ["TypeScript"],
+    }),
+  });
+  assert.equal(created.status, 201);
+  const payload = await created.json() as { state: { projects: Array<{ status: string; workspacePath: string }> } };
+  assert.equal(payload.state.projects[0]?.status, "planning");
+  assert.match(payload.state.projects[0]?.workspacePath ?? "", /^\.\/workspaces\/dashboard-project-/);
 });

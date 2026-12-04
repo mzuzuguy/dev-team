@@ -1,5 +1,5 @@
-import { ApprovalManager } from "./approvals/approval.manager.js";
 import { JsonPersistence } from "./persistence/json.persistence.js";
+import { DashboardService } from "./dashboard/dashboard.service.js";
 
 const defaultStatePath = ".dev-team/state.json";
 
@@ -56,29 +56,8 @@ async function main(): Promise<void> {
       throw new Error(`Missing approval ID for ${command}.`);
     }
 
-    const persistence = new JsonPersistence(statePath(args, 2));
-    const state = await persistence.load();
-    const approvalManager = new ApprovalManager();
-    approvalManager.loadRequests(state.approvals);
-
-    if (command === "approve") {
-      approvalManager.approve(approvalId);
-    } else {
-      approvalManager.reject(approvalId);
-    }
-
-    await persistence.save({
-      ...state,
-      tasks:
-        command === "reject"
-          ? state.tasks.map((task) =>
-              task.approvalId === approvalId
-                ? { ...task, status: "cancelled" as const }
-                : task,
-            )
-          : state.tasks,
-      approvals: approvalManager.getAllRequests(),
-    });
+    const service = new DashboardService(new JsonPersistence(statePath(args, 2)));
+    await service.decide(approvalId, command);
     console.log(`${command}d: ${approvalId}`);
     return;
   }

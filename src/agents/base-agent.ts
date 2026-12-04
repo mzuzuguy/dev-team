@@ -29,6 +29,7 @@ export interface AgentResponse {
 export interface AgentRunOptions {
   tools?: StructuredToolInterface[];
   maxToolRounds?: number;
+  onToolCall?: (toolName: string, phase: "started" | "completed") => void | Promise<void>;
 }
 
 // General-purpose agent execution.
@@ -68,7 +69,9 @@ export async function runAgent(
         throw new Error(`Agent requested an unknown tool: ${toolCall.name}`);
       }
 
+      await options.onToolCall?.(toolCall.name, "started");
       messages.push(await agentTool.invoke(toolCall));
+      await options.onToolCall?.(toolCall.name, "completed");
     }
 
     response = await activeModel.invoke(messages);

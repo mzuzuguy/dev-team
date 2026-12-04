@@ -1,5 +1,7 @@
+import { mkdir } from "node:fs/promises";
 import { runProjectManager } from "./agents/base-agent.js";
 import { createProject } from "./projects/project.manager.js";
+import { addProjectPlanTasks } from "./projects/project-planner.js";
 import type { Project } from "./projects/project.types.js";
 import { AgentRegistry } from "./agents/registry.js";
 import { Orchestrator } from "./orchestrator/orchestrator.js";
@@ -14,7 +16,7 @@ async function main() {
   const persistence = new JsonPersistence(statePath);
   const state = await persistence.load();
 
-  const project: Project = createProject({
+  const sampleProject: Project = createProject({
     id: "project-001",
     name: "Panorama General Suppliers",
     description: "A business management and product catalog application.",
@@ -27,11 +29,9 @@ async function main() {
     status: "planning",
     workspacePath: config.DEV_TEAM_WORKSPACE,
   });
+  const projects = state.projects.length ? state.projects : [sampleProject];
 
-  const projectToUse =
-    state.projects.find((item) => item.id === project.id) ?? project;
   const registry = new AgentRegistry();
-
   registry.register({
     id: "backend-developer",
     name: "Backend Developer",
@@ -72,53 +72,64 @@ async function main() {
 
   const approvalManager = new ApprovalManager();
   approvalManager.loadRequests(state.approvals);
-
   const taskManager = new TaskManager();
   taskManager.loadTasks(state.tasks);
 
   const saveState = () =>
     persistence.save({
-      projects: [projectToUse],
+      projects,
       tasks: taskManager.getAllTasks(),
       approvals: approvalManager.getAllRequests(),
     });
 
-  const orchestrator = new Orchestrator(
-    registry,
-    approvalManager,
-    projectToUse.workspacePath,
-    saveState,
-    projectToUse,
-  );
-
-  if (state.projects.length === 0) {
-    const result = await runProjectManager(
-      JSON.stringify(projectToUse, null, 2),
-    );
-
-    for (const proposedTask of result.proposedTasks) {
-      taskManager.addTask({
-        ...proposedTask,
-        status: "pending",
-      });
+  const legacyTasks = taskManager.getAllTasks().filter((task) => !task.projectId);
+  if (legacyTasks.length) {
+    if (projects.length !== 1) {
+      throw new Error(
+        "Saved tasks have no project ownership and multiple projects exist. Assign those tasks to a project before continuing.",
+      );
     }
-
-    taskManager.validateDependencies();
+    for (const task of legacyTasks) task.projectId = projects[0]!.id;
     await saveState();
-    console.log("\nProject planning persisted.");
-  } else {
-    console.log("\nRestored persisted project state.");
+  }
+
+  for (const project of projects) {
+    const existingTasks = taskManager.getAllTasks().filter((task) => task.projectId === project.id);
+    if (project.status !== "planning" || existingTasks.length > 0) continue;
+
+    console.log(`\nPlanning project: ${project.name}`);
+    const plan = await runProjectManager(JSON.stringify(project, null, 2));
+    const addedTasks = addProjectPlanTasks(project, plan.proposedTasks, taskManager);
+    project.status = addedTasks.length ? "in_progress" : "completed";
+    await saveState();
+    console.log(`Saved ${addedTasks.length} tasks for ${project.name}.`);
   }
 
   taskManager.validateDependencies();
   console.log(`State: ${statePath}`);
   console.table(taskManager.getAllTasks());
 
-  const cycle = await orchestrator.runDevelopmentCycle(taskManager);
+  for (const project of projects) {
+    const projectTasks = taskManager.getAllTasks().filter((task) => task.projectId === project.id);
+    if (!projectTasks.length) continue;
 
-  await saveState();
-  console.log("\nDevelopment cycle:");
-  console.table(cycle);
+    await mkdir(project.workspacePath, { recursive: true });
+    const orchestrator = new Orchestrator(
+      registry,
+      approvalManager,
+      project.workspacePath,
+      saveState,
+      project,
+      project.id,
+    );
+    const cycle = await orchestrator.runDevelopmentCycle(taskManager);
+    if (cycle.completedTaskIds.length === projectTasks.length) {
+      project.status = "completed";
+    }
+    await saveState();
+    console.log(`\nDevelopment cycle: ${project.name}`);
+    console.table(cycle);
+  }
 }
 
 main().catch((error: unknown) => {
