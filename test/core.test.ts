@@ -9,6 +9,9 @@ import { TaskManager } from "../src/tasks/task.manager.js";
 import type { DevelopmentTask } from "../src/tasks/task.types.js";
 import { WorkspaceTool } from "../src/tools/workspace.tool.js";
 import { TerminalTool } from "../src/tools/terminal.tool.js";
+import { loadRuntimeConfig } from "../src/config/runtime.js";
+import { DashboardService } from "../src/dashboard/dashboard.service.js";
+import { startWebDashboard } from "../src/dashboard/web-dashboard.js";
 
 function task(id: string, dependsOn: string[] = []): DevelopmentTask {
   return {
@@ -91,4 +94,53 @@ test("terminal rejects arbitrary package and script execution", async (context) 
     /arguments are not allowed/,
   );
   assert.throws(() => terminal.requestApproval("node", ["-e", "process.exit()"]), /not allowed/);
+});
+
+test("runtime config validates defaults and blocks unsupported production mode", () => {
+  const config = loadRuntimeConfig({ NODE_ENV: "test" });
+  assert.equal(config.DEV_TEAM_STATE_PATH, ".dev-team/state.json");
+  assert.equal(config.GOOGLE_MODEL, "gemini-3.5-flash-lite");
+  assert.throws(
+    () => loadRuntimeConfig({ NODE_ENV: "production" }),
+    /Production mode is disabled/,
+  );
+  assert.throws(
+    () => loadRuntimeConfig({ DEV_TEAM_STATE_PATH: " " }),
+    /DEV_TEAM_STATE_PATH/,
+  );
+});
+
+test("dashboard approval decisions persist and cancel rejected tasks", async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "dev-team-dashboard-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const persistence = new JsonPersistence(path.join(directory, "state.json"));
+  await persistence.save({
+    projects: [],
+    tasks: [{ ...task("task-1"), status: "awaiting_approval", approvalId: "approval-1" }],
+    approvals: [{
+      id: "approval-1",
+      action: "EXECUTE_TASK",
+      description: "Run task",
+      status: "pending",
+      requestedAt: new Date("2025-01-01T00:00:00.000Z"),
+    }],
+  });
+  const service = new DashboardService(persistence);
+  await service.decide("approval-1", "reject");
+  const state = await persistence.load();
+  assert.equal(state.approvals[0]?.status, "rejected");
+  assert.equal(state.tasks[0]?.status, "cancelled");
+});
+
+test("web dashboard serves local state and rejects foreign origins", async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "dev-team-dashboard-web-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const dashboard = await startWebDashboard({ statePath: path.join(directory, "state.json"), port: 0 });
+  context.after(() => dashboard.close());
+  const baseUrl = `http://127.0.0.1:${dashboard.port}`;
+  const page = await fetch(baseUrl);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Development team/);
+  const blocked = await fetch(`${baseUrl}/api/state`, { headers: { origin: "https://attacker.example" } });
+  assert.equal(blocked.status, 403);
 });

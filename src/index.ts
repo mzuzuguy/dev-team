@@ -6,11 +6,11 @@ import { Orchestrator } from "./orchestrator/orchestrator.js";
 import { TaskManager } from "./tasks/task.manager.js";
 import { ApprovalManager } from "./approvals/approval.manager.js";
 import { JsonPersistence } from "./persistence/json.persistence.js";
-
-const defaultStatePath = ".dev-team/state.json";
+import { loadRuntimeConfig } from "./config/runtime.js";
 
 async function main() {
-  const statePath = process.argv[2] ?? defaultStatePath;
+  const config = loadRuntimeConfig();
+  const statePath = process.argv[2] ?? config.DEV_TEAM_STATE_PATH;
   const persistence = new JsonPersistence(statePath);
   const state = await persistence.load();
 
@@ -25,7 +25,7 @@ async function main() {
     ],
     techStack: ["React", "TypeScript", "NestJS", "PostgreSQL"],
     status: "planning",
-    workspacePath: process.env.DEV_TEAM_WORKSPACE ?? "./workspaces/panorama",
+    workspacePath: config.DEV_TEAM_WORKSPACE,
   });
 
   const projectToUse =

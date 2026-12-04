@@ -18,8 +18,10 @@ The repository contains a local approval-gated development workflow and baseline
 - Non-shell terminal execution with an executable allowlist.
 - JSON persistence primitives for projects, tasks, and approvals.
 - A small CLI for inspecting and changing persisted approval state.
+- A loopback-only browser dashboard and an interactive terminal dashboard for project progress and approval decisions.
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the honest implementation status and remaining work. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component relationships.
+See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the production target architecture and sequenced release criteria.
 
 ## Requirements
 
@@ -111,6 +113,24 @@ Use another state file:
 npm run cli -- approvals ./path/to/state.json
 ```
 
+## Dashboard
+
+Run the terminal dashboard against the default state file:
+
+```bash
+npm run dashboard
+```
+
+The terminal view lists projects, tasks, and pending approvals. Enter `approve <approval-id>`, `reject <approval-id>`, `refresh`, or `quit`.
+
+Run the browser dashboard locally:
+
+```bash
+npm run dashboard:web
+```
+
+Open the printed `127.0.0.1` URL. It refreshes state every five seconds and lets you approve or reject pending requests. The server binds to loopback only. Choose another state file or port with `npm run dashboard:web -- --state=./state.json --port=4174`.
+
 The package also declares `dev-team` as a compiled binary after `npm run build`, although the local development command above is the most direct way to use the CLI in this repository.
 
 ## Architecture overview
@@ -130,6 +150,7 @@ The main runtime components are:
 | `runAgent` | Executes an agent and handles LangChain tool calls. |
 | `JsonPersistence` | Loads and atomically saves a JSON state document. |
 | `cli.ts` | Provides basic human control over persisted state. |
+| `dashboard/` | Serves the local browser dashboard and terminal dashboard over the same approval/state service. |
 
 More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

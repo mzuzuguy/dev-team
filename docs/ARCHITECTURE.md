@@ -53,7 +53,11 @@ The Orchestrator coordinates assignment, approval, execution, tool-enabled agent
 
 ### `cli.ts`
 
-The CLI is a thin operator interface over persisted state. It is intentionally not a replacement for the future API or dashboard.
+The CLI is a thin operator interface for inspecting persisted tasks and deciding approvals.
+
+### `dashboard/`
+
+`DashboardService` owns persisted approval decisions shared by the terminal and browser views. The browser server binds to `127.0.0.1`, checks loopback requests and origins, emits restrictive browser headers, and exposes only state reads plus approval decisions. It is a local operator surface, not an authenticated remote API.
 
 ## State transitions
 

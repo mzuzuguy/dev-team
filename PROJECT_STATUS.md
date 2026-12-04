@@ -20,6 +20,8 @@ project definition
 
 The CLI application now restores persisted projects, tasks, and approvals, and saves state as approvals are prepared and task executions transition. The system still requires human approval through the CLI and is not an unattended or production-ready development system.
 
+See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the target architecture, ordered production work items, acceptance criteria, and external deployment inputs. `NODE_ENV=production` currently fails closed because the required production boundaries are not implemented.
+
 ## What has been created
 
 ### Project foundation
@@ -83,6 +85,12 @@ The Terminal Tool runs approved commands with `execFile`, without a shell, with 
 - The CLI can inspect status, tasks, and approvals and can approve or reject persisted approval requests.
 - The application accepts an optional state-file path as its first argument and uses `DEV_TEAM_WORKSPACE` to select the task workspace.
 
+### Dashboard
+
+- A browser dashboard serves project, task, and approval state from the JSON store and supports approval decisions on loopback.
+- A terminal dashboard displays the same state and supports approve/reject/refresh commands.
+- Both interfaces share the dashboard service so approval transitions have the same persistence behavior.
+
 ## What is not finished
 
 ### 1. Persistence reliability
@@ -134,7 +142,7 @@ There is basic console output but no structured logs, event history, token accou
 
 ### 9. User interface and API
 
-The CLI is the current human control surface. There is no HTTP API, authentication layer, web dashboard, live event stream, or multi-user permission model.
+A loopback-only browser dashboard and terminal dashboard are available for viewing state and deciding approvals. There is no authenticated remote API, live event stream, or multi-user permission model.
 
 ### 10. Production readiness
 
