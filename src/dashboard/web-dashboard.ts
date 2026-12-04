@@ -1,6 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { JsonPersistence } from "../persistence/json.persistence.js";
+import type { StateRepository } from "../persistence/persistence.types.js";
+import { SessionAuth } from "./session-auth.js";
 import { DashboardService } from "./dashboard.service.js";
+
+const loginHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Sign in · Dev Team</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f5f4;color:#171717;font:14px system-ui}main{width:min(360px,calc(100% - 32px));padding:28px;background:white;border:1px solid #dededc;border-radius:6px}h1{font-size:20px;margin:0 0 7px}p{color:#737373;font-size:12px;margin:0 0 20px}label{display:block;font-size:12px;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccc;border-radius:4px;font:inherit}button{margin-top:18px;padding:10px 14px;background:#171717;color:white;border:0;border-radius:4px;cursor:pointer}#error{color:#b42318;min-height:18px;margin-top:12px}</style></head><body><main><h1>Sign in</h1><p>Sign in to your Dev Team dashboard.</p><form id="login"><label for="username">Username</label><input id="username" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button>Sign in</button><div id="error" role="alert"></div></form></main><script>document.getElementById('login').addEventListener('submit',async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;try{const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:document.getElementById('username').value,password:document.getElementById('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Sign in failed');location.assign('/')}catch(e){document.getElementById('error').textContent=e.message}finally{b.disabled=false}})</script></body></html>`;
 
 const dashboardHtml = `<!doctype html>
 <html lang="en">
@@ -41,7 +45,7 @@ const dashboardHtml = `<!doctype html>
   </style>
 </head>
 <body><main class="shell">
-  <header><div><p class="eyebrow">DEV TEAM / OPERATIONS</p><h1>Project dashboard</h1><div class="sub">Progress, task status, and approval queue</div></div><div class="header-actions"><span class="refresh-label">Refreshes every 5 seconds</span><button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button></div></header>
+  <header><div><p class="eyebrow">DEV TEAM / OPERATIONS</p><h1>Project dashboard</h1><div class="sub">Progress, task status, and approval queue</div></div><div class="header-actions"><span class="refresh-label">Refreshes every 5 seconds</span><button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button><button id="logout" type="button" hidden>Sign out</button></div></header>
   <section class="stats" id="stats"></section>
   <section class="panel activity-panel"><div class="section-head"><h2>Agent activity</h2><span id="activity-count" class="muted">Updates as work is saved</span></div><div id="agent-activity"></div></section>
   <section class="columns">
@@ -55,13 +59,14 @@ const dashboardHtml = `<!doctype html>
         <label class="field-label" for="project-stack">Technology stack <span class="muted">comma separated</span></label><input id="project-stack" name="techStack" placeholder="React, TypeScript, PostgreSQL">
         <label class="field-label" for="project-workspace">Workspace folder <span class="muted">optional; generated from project name</span></label><input id="project-workspace" name="workspacePath" placeholder="./workspaces/your-project">
         <button class="approve save-project" type="submit">Save project brief</button>
-        <p class="form-note">Then run <code>npm run dev</code> to have agents plan it.</p>
+        <p class="form-note">With Redis configured, start <code>npm run worker</code> to process this project. Local workspaces live in the configured workspace folder.</p>
       </form><div class="project-list" id="projects"></div></div>
     </div>
   </section>
 </main><div id="notice" role="status"></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let csrfToken='local';
 const badge=s=>'<span class="status '+esc(s)+'">'+esc(String(s||'unknown').replaceAll('_',' '))+'</span>';
 const themeButton=document.getElementById('theme-toggle');
 function setTheme(theme,save=true){document.documentElement.dataset.theme=theme;themeButton.textContent=theme==='dark'?'Light mode':'Dark mode';themeButton.setAttribute('aria-pressed',String(theme==='dark'));if(save){try{localStorage.setItem('dev-team-theme',theme)}catch{}}}
@@ -84,9 +89,11 @@ function render(state){
 }
 async function refresh(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error('Dashboard request failed');render(await r.json())}catch(e){show(e.message)}}
 let noticeTimer;function show(message){const n=document.getElementById('notice');n.textContent=message;n.style.display='block';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.style.display='none',3200)}
-document.addEventListener('click',async e=>{const b=e.target.closest('button[data-decision]');if(!b)return;b.disabled=true;try{const r=await fetch('/api/approvals/'+encodeURIComponent(b.dataset.id)+'/'+b.dataset.decision,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});const v=await r.json();if(!r.ok)throw Error(v.error||'Decision failed');show('Approval '+b.dataset.decision+'d');render(v.state)}catch(err){show(err.message)}finally{b.disabled=false}});
-document.getElementById('project-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);const split=value=>String(value||'').split(/[\\n,]/).map(s=>s.trim()).filter(Boolean);const button=form.querySelector('button[type="submit"]');button.disabled=true;try{const r=await fetch('/api/projects',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:data.get('name'),description:data.get('description'),requirements:split(data.get('requirements')),techStack:split(data.get('techStack')),workspacePath:data.get('workspacePath')||undefined})});const v=await r.json();if(!r.ok)throw Error(v.error||'Project could not be saved');form.reset();show('Project brief saved. Run npm run dev to plan it.');render(v.state)}catch(err){show(err.message)}finally{button.disabled=false}});
-refresh();setInterval(refresh,5000);
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-decision]');if(!b)return;b.disabled=true;try{const r=await fetch('/api/approvals/'+encodeURIComponent(b.dataset.id)+'/'+b.dataset.decision,{method:'POST',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:'{}'});const v=await r.json();if(!r.ok)throw Error(v.error||'Decision failed');show('Approval '+b.dataset.decision+'d');render(v.state)}catch(err){show(err.message)}finally{b.disabled=false}});
+document.getElementById('project-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);const split=value=>String(value||'').split(/[\\n,]/).map(s=>s.trim()).filter(Boolean);const button=form.querySelector('button[type="submit"]');button.disabled=true;try{const r=await fetch('/api/projects',{method:'POST',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({name:data.get('name'),description:data.get('description'),requirements:split(data.get('requirements')),techStack:split(data.get('techStack')),workspacePath:data.get('workspacePath')||undefined})});const v=await r.json();if(!r.ok)throw Error(v.error||'Project could not be saved');form.reset();show('Project brief saved.');render(v.state)}catch(err){show(err.message)}finally{button.disabled=false}});
+document.getElementById('logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST',headers:{'x-csrf-token':csrfToken}});location.assign('/')});
+async function initialize(){const r=await fetch('/api/session',{cache:'no-store'});const session=await r.json();csrfToken=session.csrfToken||'local';document.getElementById('logout').hidden=!session.authenticated||session.username===undefined;await refresh();setInterval(refresh,5000)}
+initialize().catch(e=>show(e.message));
 </script></body></html>`;
 
 function isLoopback(address: string | undefined): boolean {
@@ -118,6 +125,8 @@ function requestIsLocal(request: IncomingMessage, port: number): boolean {
 }
 
 async function readRequestBody(request: IncomingMessage): Promise<unknown> {
+  const parsedBody = (request as IncomingMessage & { body?: unknown }).body;
+  if (parsedBody !== undefined) return parsedBody;
   let body = "";
   for await (const chunk of request) {
     body += chunk.toString();
@@ -127,26 +136,104 @@ async function readRequestBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(body) as unknown;
 }
 
-export function startWebDashboard(options: {
+export interface WebDashboardOptions {
   statePath: string;
   port?: number;
-}): Promise<{ close: () => Promise<void>; port: number }> {
+  host?: string;
+  repository?: StateRepository;
+  enqueueProject?: (projectId: string) => Promise<void>;
+  auth?: { redisUrl: string; username: string; passwordHash: string; sessionSecret: string; secureCookies?: boolean };
+  remoteBinding?: boolean;
+  getBoundPort?: () => number;
+}
+
+export function createDashboardRequestHandler(options: WebDashboardOptions): {
+  handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
+  close: () => Promise<void>;
+} {
   const port = options.port ?? 4173;
-  let boundPort = port;
-  const dashboard = new DashboardService(new JsonPersistence(options.statePath));
-  const server = createServer(async (request, response) => {
+  const host = options.host ?? "127.0.0.1";
+  const remoteBinding = options.remoteBinding ?? !["127.0.0.1", "localhost", "::1"].includes(host);
+  if (remoteBinding && !options.auth) {
+    throw new Error("Refusing remote dashboard binding without Redis-backed login authentication.");
+  }
+  const auth = options.auth ? new SessionAuth(options.auth.redisUrl, options.auth.username, options.auth.passwordHash, options.auth.sessionSecret) : undefined;
+  const dashboard = new DashboardService(options.repository ?? new JsonPersistence(options.statePath), options.enqueueProject);
+  const handle = async (request: IncomingMessage, response: ServerResponse) => {
     response.setHeader("x-content-type-options", "nosniff");
     response.setHeader("x-frame-options", "DENY");
     response.setHeader("referrer-policy", "no-referrer");
     response.setHeader("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
 
-    if (!requestIsLocal(request, boundPort)) {
+    if (!remoteBinding && !requestIsLocal(request, options.getBoundPort?.() ?? port)) {
       sendJson(response, 403, { error: "Local dashboard access only." });
       return;
     }
 
     const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
     try {
+      if (request.method === "GET" && url.pathname === "/healthz") {
+        sendJson(response, 200, { status: "ok" });
+        return;
+      }
+      const cookieHeader = request.headers.cookie ?? "";
+      const sessionCookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("dev_team_session="))?.slice("dev_team_session=".length);
+      if (request.method === "GET" && url.pathname === "/api/session") {
+        const session = auth ? await auth.readSession(sessionCookie) : undefined;
+        sendJson(response, 200, auth ? { authenticated: Boolean(session), username: session?.username, csrfToken: session?.csrfToken } : { authenticated: true, csrfToken: "local" });
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/api/login" && auth) {
+        if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] ?? "")) {
+          sendJson(response, 415, { error: "Expected application/json." });
+          return;
+        }
+        const origin = request.headers.origin;
+        let sameOrigin = false;
+        try {
+          const parsed = origin ? new URL(origin) : undefined;
+          sameOrigin = Boolean(parsed && (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === request.headers.host);
+        } catch {
+          sameOrigin = false;
+        }
+        if (!origin || (remoteBinding && !sameOrigin)) {
+          sendJson(response, 403, { error: "Cross-origin login is not allowed." });
+          return;
+        }
+        const input = await readRequestBody(request) as { username?: unknown; password?: unknown };
+        if (typeof input.username !== "string" || typeof input.password !== "string" || input.password.length > 1024) {
+          sendJson(response, 400, { error: "Username and password are required." });
+          return;
+        }
+        const identity = await auth.login(input.username, input.password, request.socket.remoteAddress ?? "unknown");
+        response.setHeader("set-cookie", `dev_team_session=${identity.sessionToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200${options.auth?.secureCookies ? "; Secure" : ""}`);
+        sendJson(response, 200, { authenticated: true, csrfToken: identity.csrfToken });
+        return;
+      }
+      const session = auth ? await auth.readSession(sessionCookie) : undefined;
+      if (auth && request.method === "POST" && url.pathname === "/api/logout" && session) {
+        if (request.headers["x-csrf-token"] !== session.csrfToken) {
+          sendJson(response, 403, { error: "Invalid CSRF token." });
+          return;
+        }
+        await auth.logout(sessionCookie);
+        response.setHeader("set-cookie", `dev_team_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${options.auth?.secureCookies ? "; Secure" : ""}`);
+        sendJson(response, 200, { authenticated: false });
+        return;
+      }
+      if (auth && !session) {
+        if (request.method === "GET" && url.pathname === "/") {
+          response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+          response.end(loginHtml);
+        } else {
+          sendJson(response, 401, { error: "Sign in is required." });
+        }
+        return;
+      }
+      if (auth && request.method === "POST" && request.headers["x-csrf-token"] !== session?.csrfToken) {
+        sendJson(response, 403, { error: "Invalid CSRF token." });
+        return;
+      }
       if (request.method === "GET" && url.pathname === "/") {
         response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
         response.end(dashboardHtml);
@@ -181,20 +268,34 @@ export function startWebDashboard(options: {
     } catch (error: unknown) {
       sendJson(response, 400, { error: error instanceof Error ? error.message : "Request failed." });
     }
-  });
+  };
+  return { handle, close: async () => { await auth?.close(); } };
+}
 
+export function startWebDashboard(options: WebDashboardOptions): Promise<{ close: () => Promise<void>; port: number }> {
+  const port = options.port ?? 4173;
+  const host = options.host ?? "127.0.0.1";
+  let boundPort = port;
+  const routes = createDashboardRequestHandler({ ...options, getBoundPort: () => boundPort });
+  const server = createServer(routes.handle);
   return new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => {
+    server.once("error", (error) => {
+      void routes.close();
+      reject(error);
+    });
+    server.listen(port, host, () => {
       server.removeListener("error", reject);
       const address = server.address();
       const actualPort = address && typeof address === "object" ? address.port : port;
       boundPort = actualPort;
       resolve({
         port: actualPort,
-        close: () => new Promise((closeResolve, closeReject) =>
-          server.close((error) => error ? closeReject(error) : closeResolve()),
-        ),
+        close: async () => {
+          await new Promise<void>((closeResolve, closeReject) =>
+            server.close((error) => error ? closeReject(error) : closeResolve()),
+          );
+          await routes.close();
+        },
       });
     });
   });

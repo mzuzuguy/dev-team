@@ -7,13 +7,15 @@ import { AgentRegistry } from "./agents/registry.js";
 import { Orchestrator } from "./orchestrator/orchestrator.js";
 import { TaskManager } from "./tasks/task.manager.js";
 import { ApprovalManager } from "./approvals/approval.manager.js";
-import { JsonPersistence } from "./persistence/json.persistence.js";
+import { createStateRepository } from "./persistence/create-persistence.js";
 import { loadRuntimeConfig } from "./config/runtime.js";
+import { pathToFileURL } from "node:url";
 
-async function main() {
+export async function runAgentCycle(projectId?: string): Promise<void> {
   const config = loadRuntimeConfig();
   const statePath = process.argv[2] ?? config.DEV_TEAM_STATE_PATH;
-  const persistence = new JsonPersistence(statePath);
+  const persistence = createStateRepository({ statePath, config });
+  try {
   const state = await persistence.load();
 
   const sampleProject: Project = createProject({
@@ -30,6 +32,10 @@ async function main() {
     workspacePath: config.DEV_TEAM_WORKSPACE,
   });
   const projects = state.projects.length ? state.projects : [sampleProject];
+  const selectedProjects = projectId ? projects.filter((project) => project.id === projectId) : projects;
+  if (projectId && selectedProjects.length === 0) {
+    throw new Error(`Project not found: ${projectId}`);
+  }
 
   const registry = new AgentRegistry();
   registry.register({
@@ -93,7 +99,7 @@ async function main() {
     await saveState();
   }
 
-  for (const project of projects) {
+  for (const project of selectedProjects) {
     const existingTasks = taskManager.getAllTasks().filter((task) => task.projectId === project.id);
     if (project.status !== "planning" || existingTasks.length > 0) continue;
 
@@ -109,7 +115,7 @@ async function main() {
   console.log(`State: ${statePath}`);
   console.table(taskManager.getAllTasks());
 
-  for (const project of projects) {
+  for (const project of selectedProjects) {
     const projectTasks = taskManager.getAllTasks().filter((task) => task.projectId === project.id);
     if (!projectTasks.length) continue;
 
@@ -130,12 +136,14 @@ async function main() {
     console.log(`\nDevelopment cycle: ${project.name}`);
     console.table(cycle);
   }
+  } finally {
+    await persistence.close?.();
+  }
 }
 
-main().catch((error: unknown) => {
-  console.error(
-    "Application failed:",
-    error instanceof Error ? error.message : error,
-  );
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runAgentCycle().catch((error: unknown) => {
+    console.error("Application failed:", error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

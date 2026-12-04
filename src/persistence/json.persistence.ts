@@ -1,10 +1,10 @@
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { DevTeamState } from "./persistence.types.js";
+import type { DevTeamState, StateRepository } from "./persistence.types.js";
 import { emptyDevTeamState } from "./persistence.types.js";
 
-export class JsonPersistence {
+export class JsonPersistence implements StateRepository {
   private writeChain: Promise<void> = Promise.resolve();
 
   constructor(private readonly filePath: string) {}

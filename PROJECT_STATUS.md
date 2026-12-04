@@ -21,6 +21,7 @@ project definition
 The CLI application now restores persisted projects, tasks, and approvals, and saves state as approvals are prepared and task executions transition. The system still requires human approval through the CLI and is not an unattended or production-ready development system.
 
 See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the target architecture, ordered production work items, acceptance criteria, and external deployment inputs. `NODE_ENV=production` currently fails closed because the required production boundaries are not implemented.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the proposed GCP service mapping and deployment sequence; nothing is provisioned yet.
 
 ## What has been created
 
@@ -88,7 +89,7 @@ The Terminal Tool runs approved commands with `execFile`, without a shell, with 
 
 ### Dashboard
 
-- A browser dashboard serves project, task, and approval state from the JSON store and supports approval decisions on loopback.
+- A browser dashboard serves project, task, and approval state from the selected repository. It defaults to loopback; configured login uses Redis sessions and CSRF protection.
 - A terminal dashboard displays the same state and supports approve/reject/refresh commands.
 - Both interfaces share the dashboard service so approval transitions have the same persistence behavior.
 - Both interfaces can save project briefs; `npm run dev` plans saved projects and tags generated tasks to each project and workspace.
@@ -97,7 +98,7 @@ The Terminal Tool runs approved commands with `execFile`, without a shell, with 
 
 ### 1. Persistence reliability
 
-The current JSON adapter has no schema versioning, locking, multi-process coordination, or backup recovery. Saving transitions improves restart recovery but does not provide database-grade durability or concurrency safety.
+The PostgreSQL repository contract, initial migration, revision-based conflict detection, and `migrate-json` CLI command are implemented. JSON remains the local default and is single-process only. The PostgreSQL adapter has passed typecheck/build but has not been exercised against a live database; integration/concurrency/restore tests, backups, and a provisioned database remain production blockers.
 
 ### 2. Automated tests
 
@@ -144,11 +145,11 @@ There is basic console output but no structured logs, event history, token accou
 
 ### 9. User interface and API
 
-A loopback-only browser dashboard and terminal dashboard are available for viewing state and deciding approvals. There is no authenticated remote API, live event stream, or multi-user permission model.
+Browser and terminal dashboards are available. The browser has an optional single configured login and Redis-backed project queue; multi-user identity/roles and live event streaming are not implemented.
 
 ### 10. Production readiness
 
-The project is not production-ready. It still needs configuration validation, database-backed persistence and migrations, cross-process concurrency control, queue management, graceful shutdown, backups, deployment documentation, an authenticated API and identity model, monitoring, and independent security review. The JSON adapter is for local single-process development only.
+The project is not production-ready. PostgreSQL persistence, a Redis-backed single-admin dashboard login, a BullMQ project queue, Docker Compose, and CI/container-publish workflows now exist. Remaining blockers include live database integration/concurrency/restore tests, multi-user identity and authorization, isolated task workers, durable queue reconciliation, backups, monitoring, production infrastructure deployment, and independent security review. Keep the local Docker stack loopback-bound and use it only with trusted projects.
 
 ## Recommended implementation order
 

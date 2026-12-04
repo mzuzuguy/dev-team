@@ -1,0 +1,86 @@
+services:
+  dashboard:
+    build:
+      context: .
+      target: local-runtime
+    restart: unless-stopped
+    command: ["node", "dist/dashboard/cli.js", "--web", "--host=0.0.0.0", "--port=4173"]
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-4173}:4173"
+    environment:
+      NODE_ENV: development
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GOOGLE_MODEL: ${GOOGLE_MODEL:-gemini-3.5-flash-lite}
+      DEV_TEAM_PERSISTENCE: postgres
+      DATABASE_URL: postgresql://devteam:${POSTGRES_PASSWORD:-local-only-password}@postgres:5432/dev_team
+      REDIS_URL: redis://redis:6379
+      DASHBOARD_HOST: 0.0.0.0
+      DASHBOARD_PORT: 4173
+      DASHBOARD_USERNAME: ${DASHBOARD_USERNAME:-admin}
+      DASHBOARD_PASSWORD_HASH: ${DASHBOARD_PASSWORD_HASH:?Run npm run cli -- auth-hash and set DASHBOARD_PASSWORD_HASH in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET to a random value of at least 32 characters in .env}
+    volumes:
+      - ./workspaces:/app/workspaces
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    build:
+      context: .
+      target: local-runtime
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment:
+      NODE_ENV: development
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GOOGLE_MODEL: ${GOOGLE_MODEL:-gemini-3.5-flash-lite}
+      DEV_TEAM_PERSISTENCE: postgres
+      DATABASE_URL: postgresql://devteam:${POSTGRES_PASSWORD:-local-only-password}@postgres:5432/dev_team
+      REDIS_URL: redis://redis:6379
+      DEV_TEAM_WORKSPACE: ./workspaces/panorama
+    volumes:
+      - ./workspaces:/app/workspaces
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dev_team
+      POSTGRES_USER: devteam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devteam -d dev_team"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:

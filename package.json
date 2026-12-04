@@ -12,16 +12,21 @@
     "cli": "node --import ./src/config/os-userinfo-preload.mjs --import tsx src/cli.ts",
     "dashboard": "node --import ./src/config/os-userinfo-preload.mjs --import tsx src/dashboard/cli.ts --terminal",
     "dashboard:web": "node --import ./src/config/os-userinfo-preload.mjs --import tsx src/dashboard/cli.ts --web",
+    "dashboard:prod": "node dist/dashboard/cli.js --web",
+    "worker": "node --import ./src/config/os-userinfo-preload.mjs --import tsx src/worker.ts",
+    "worker:prod": "node dist/worker.js",
     "build": "tsc",
+    "vercel-build": "npm run build && npm run typecheck:vercel",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "typecheck:vercel": "tsc --noEmit -p tsconfig.vercel.json"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

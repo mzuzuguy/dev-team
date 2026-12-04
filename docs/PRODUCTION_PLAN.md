@@ -4,6 +4,13 @@
 
 The current application is a trusted, single-process development prototype. Production mode now fails closed until the security and durability boundaries below exist. Installing the packages or setting `NODE_ENV=production` does not make it safe to expose.
 
+## Implementation status
+
+- Implemented locally: repository interface, JSON adapter, initial PostgreSQL migration, optimistic revision checks, JSON-to-PostgreSQL migration command, and a GCP deployment recommendation in [DEPLOYMENT.md](DEPLOYMENT.md).
+- Implemented local operations: single configured dashboard login using Redis sessions, a Redis/BullMQ project queue, a worker process, Docker Compose for dashboard/worker/PostgreSQL/Redis, and CI plus GHCR image publishing workflows. See [LOCAL_DOCKER.md](LOCAL_DOCKER.md).
+- Not yet production-validated: the PostgreSQL adapter has not been run against a live PostgreSQL instance; schema upgrade, concurrent writer, backup/restore, and failure recovery tests are outstanding.
+- Still blocked: multi-user identity/authorization, isolated workers, transactional queue outbox/reconciliation, audit log, production deployment automation, and operational/security sign-off. The production Docker target serves the dashboard; project execution still fails closed when `NODE_ENV=production`. The Compose worker is a local trusted-project convenience, not a security boundary.
+
 ## Target architecture
 
 ```mermaid
@@ -35,9 +42,9 @@ The API owns identity, authorization, project state, approvals, and job dispatch
 
 ### P1: durable state and identity
 
-4. **Introduce a repository contract and PostgreSQL implementation.** Add versioned migrations for projects, tasks, approvals, execution attempts, and an append-only event table. Use transactions, foreign keys, uniqueness constraints, and optimistic concurrency revisions.
+4. **Validate and complete PostgreSQL persistence.** The initial repository, migration, and optimistic revision check are implemented. Add persisted execution attempts and append-only audit events, integration/concurrency tests, migration upgrade tests, and restore verification.
    - Acceptance: parallel updates cannot lose approvals or task transitions; migrations upgrade an empty database and the prior supported schema; restore tests recover a consistent project graph.
-5. **Add authenticated API and authorization.** Integrate an OIDC provider. Enforce project-scoped roles for read, edit, approve, reject, and administer. Use short-lived sessions/tokens, CSRF protections for browser sessions, request limits, and secret rotation.
+5. **Complete authenticated API and authorization.** A single configured account, Redis-backed sessions, CSRF protection, and login throttling are implemented for the local dashboard. Add OIDC or managed identity and project-scoped roles for read, edit, approve, reject, and administer; add password reset/rotation policy and authorization tests.
    - Acceptance: unauthenticated requests fail; authorization matrix tests cover every endpoint and cross-project access; secrets never appear in logs or responses.
 6. **Use a durable queue safely.** Dispatch outbox-backed jobs to Redis/BullMQ with idempotency keys, bounded retries, leases, cancellation, and dead-letter handling. Reconcile queued/running state from PostgreSQL after restart.
    - Acceptance: duplicate deliveries execute at most once per attempt key; worker loss and Redis restart recover without losing task state.

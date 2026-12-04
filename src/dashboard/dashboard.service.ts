@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApprovalManager } from "../approvals/approval.manager.js";
-import { JsonPersistence } from "../persistence/json.persistence.js";
-import type { DevTeamState } from "../persistence/persistence.types.js";
+import type { DevTeamState, StateRepository } from "../persistence/persistence.types.js";
 import { createProject } from "../projects/project.manager.js";
 
 const projectSubmissionSchema = z.object({
@@ -18,7 +17,10 @@ export type ApprovalDecision = "approve" | "reject";
 export class DashboardService {
   private mutationQueue: Promise<void> = Promise.resolve();
 
-  constructor(private readonly persistence: JsonPersistence) {}
+  constructor(
+    private readonly persistence: StateRepository,
+    private readonly enqueueProject?: (projectId: string) => Promise<void>,
+  ) {}
 
   getSnapshot(): Promise<DevTeamState> {
     return this.persistence.load();
@@ -39,6 +41,7 @@ export class DashboardService {
       });
       const nextState = { ...state, projects: [...state.projects, project] };
       await this.persistence.save(nextState);
+      await this.enqueueProject?.(project.id);
       return nextState;
     });
 
@@ -67,7 +70,7 @@ export class DashboardService {
         tasks: state.tasks.map((task) => {
           if (task.approvalId !== approvalId) return task;
           const message = decision === "approve"
-            ? "Approval granted; task will start on the next agent run."
+            ? this.enqueueProject ? "Approval granted; project work was queued." : "Approval granted; task will start on the next agent run."
             : "Approval was rejected; task cancelled.";
           return {
             ...task,
@@ -85,6 +88,10 @@ export class DashboardService {
       };
 
       await this.persistence.save(nextState);
+      if (decision === "approve" && this.enqueueProject) {
+        const projectId = state.tasks.find((task) => task.approvalId === approvalId)?.projectId;
+        if (projectId) await this.enqueueProject(projectId);
+      }
       return nextState;
     });
 

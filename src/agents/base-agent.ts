@@ -110,6 +110,7 @@ export async function runProjectManager(
     Give every task a unique ID.
     Identify task dependencies.
     Assign priorities: high, medium, or low.
+    Always include a documentation task that creates or updates project documentation for setup, configuration, usage, testing/building, architecture, and deployment as relevant.
 
     Return ONLY valid JSON.
     Include all four required fields.

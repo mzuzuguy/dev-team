@@ -18,11 +18,18 @@ The repository contains a local approval-gated development workflow and baseline
 - Workspace-scoped file operations.
 - Non-shell terminal execution with an executable allowlist.
 - JSON persistence primitives for projects, tasks, and approvals.
+- A PostgreSQL state repository with versioned migrations and revision checks to reject cross-process lost updates.
+- Redis-backed login sessions and a BullMQ project-work queue.
+- Docker Compose for a local dashboard, worker, PostgreSQL database, and Redis.
+- CI verification and GitHub Container Registry publishing workflows.
 - A small CLI for inspecting and changing persisted approval state.
-- A loopback-only browser dashboard and an interactive terminal dashboard for project progress and approval decisions.
+- A browser dashboard with optional Redis-backed login and an interactive terminal dashboard for project progress and approval decisions.
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the honest implementation status and remaining work. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component relationships.
 See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the production target architecture and sequenced release criteria.
+See [docs/LOCAL_DOCKER.md](docs/LOCAL_DOCKER.md) to run the complete local stack and work with generated apps in the host `workspaces/` folder.
+For Vercel dashboard deployment settings and required environment variables, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the recommended hosting topology and rollout sequence.
 
 ## Requirements
 
@@ -40,6 +47,10 @@ GOOGLE_MODEL=gemini-3.5-flash-lite
 `GOOGLE_MODEL` is optional; the shown value is the current default in `src/config/model.ts`.
 
 Create a local `.env` file with those values before running the AI-backed application. Do not commit `.env` or API keys.
+
+The local JSON store is the default. To exercise the PostgreSQL adapter, set `DEV_TEAM_PERSISTENCE=postgres` and `DATABASE_URL` in `.env`; the adapter applies its versioned schema migration on first use. Copy or migrate existing JSON state before switching stores.
+
+After configuring the database, migrate a local state file into an empty PostgreSQL store with `npm run cli -- migrate-json ./.dev-team/state.json`. The command refuses to overwrite non-empty database state.
 
 ## Installation
 
@@ -130,7 +141,7 @@ Run the browser dashboard locally:
 npm run dashboard:web
 ```
 
-Open the printed `127.0.0.1` URL. Use **Tell the agents about a project** to enter a name, brief, requirements, technology stack, and optional workspace. It refreshes state every five seconds and lets you approve or reject pending requests. After saving a brief, run `npm run dev` to have the Project Manager create tasks; approved specialist tasks then receive that project's context and workspace. The server binds to loopback only. Choose another state file or port with `npm run dashboard:web -- --state=./state.json --port=4174`.
+Open the printed `127.0.0.1` URL. Use **Tell the agents about a project** to enter a name, brief, requirements, technology stack, and optional workspace. It refreshes state every five seconds and lets you approve or reject pending requests. Without Redis, run `npm run dev` after saving a brief. With `REDIS_URL`, project briefs and approvals enqueue work for `npm run worker`. Generated project files are written in the configured workspace. The native dashboard stays on loopback; for the complete local Docker stack, including login and host workspace mounts, follow [docs/LOCAL_DOCKER.md](docs/LOCAL_DOCKER.md).
 
 The package also declares `dev-team` as a compiled binary after `npm run build`, although the local development command above is the most direct way to use the CLI in this repository.
 

@@ -9,9 +9,10 @@ import { TaskManager } from "../src/tasks/task.manager.js";
 import type { DevelopmentTask } from "../src/tasks/task.types.js";
 import { WorkspaceTool } from "../src/tools/workspace.tool.js";
 import { TerminalTool } from "../src/tools/terminal.tool.js";
-import { loadRuntimeConfig } from "../src/config/runtime.js";
+import { loadRuntimeConfig, readRuntimeConfig } from "../src/config/runtime.js";
 import { DashboardService } from "../src/dashboard/dashboard.service.js";
 import { startWebDashboard } from "../src/dashboard/web-dashboard.js";
+import { createPasswordHash, verifyPassword } from "../src/dashboard/session-auth.js";
 import { addProjectPlanTasks } from "../src/projects/project-planner.js";
 
 function task(id: string, dependsOn: string[] = []): DevelopmentTask {
@@ -130,6 +131,37 @@ test("runtime config validates defaults and blocks unsupported production mode",
     () => loadRuntimeConfig({ DEV_TEAM_STATE_PATH: " " }),
     /DEV_TEAM_STATE_PATH/,
   );
+  assert.throws(
+    () => readRuntimeConfig({ DEV_TEAM_PERSISTENCE: "postgres" }),
+    /DATABASE_URL is required/,
+  );
+  assert.equal(
+    readRuntimeConfig({ DEV_TEAM_PERSISTENCE: "postgres", DATABASE_URL: "postgresql://user:pass@localhost:5432/dev_team" }).DEV_TEAM_PERSISTENCE,
+    "postgres",
+  );
+  assert.throws(
+    () => readRuntimeConfig({ DASHBOARD_HOST: "0.0.0.0" }),
+    /Remote dashboard binding requires/,
+  );
+  assert.throws(
+    () => readRuntimeConfig({ DASHBOARD_HOST: "0.0.0.0", DASHBOARD_USERNAME: "admin", DASHBOARD_PASSWORD_HASH: `scrypt:${"a".repeat(32)}:${"b".repeat(128)}`, SESSION_SECRET: "x".repeat(32) }),
+    /REDIS_URL is required/,
+  );
+});
+
+test("dashboard password hashes verify without storing plaintext", async () => {
+  const encoded = createPasswordHash("a-long-test-password");
+  assert.match(encoded, /^scrypt:/);
+  assert.equal(await verifyPassword("a-long-test-password", encoded), true);
+  assert.equal(await verifyPassword("incorrect-password", encoded), false);
+  assert.equal(await verifyPassword("a-long-test-password", "invalid"), false);
+});
+
+test("web dashboard refuses remote binding without authentication", async () => {
+  assert.throws(
+    () => startWebDashboard({ statePath: ".dev-team/test.json", host: "0.0.0.0" }),
+    /without Redis-backed login authentication/,
+  );
 });
 
 test("dashboard approval decisions persist and cancel rejected tasks", async (context) => {
@@ -158,7 +190,11 @@ test("dashboard approval decisions persist and cancel rejected tasks", async (co
 test("dashboard project submission saves a planning brief in its own workspace", async (context) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "dev-team-project-"));
   context.after(() => rm(directory, { recursive: true, force: true }));
-  const service = new DashboardService(new JsonPersistence(path.join(directory, "state.json")));
+  const queuedProjects: string[] = [];
+  const service = new DashboardService(
+    new JsonPersistence(path.join(directory, "state.json")),
+    async (projectId) => { queuedProjects.push(projectId); },
+  );
   const state = await service.createProject({
     name: "Supplier portal",
     description: "Manage suppliers and catalogues.",
@@ -167,6 +203,37 @@ test("dashboard project submission saves a planning brief in its own workspace",
   });
   assert.equal(state.projects[0]?.status, "planning");
   assert.match(state.projects[0]?.workspacePath ?? "", /^\.\/workspaces\/supplier-portal-/);
+  assert.deepEqual(queuedProjects, [state.projects[0]?.id]);
+});
+
+test("dashboard approval queues the owning project for its next task", async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "dev-team-approval-queue-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const persistence = new JsonPersistence(path.join(directory, "state.json"));
+  const projectId = "project-queue-test";
+  await persistence.save({
+    projects: [{
+      id: projectId,
+      name: "Queue test",
+      description: "Project used to test approval dispatch.",
+      requirements: [],
+      techStack: [],
+      status: "in_progress",
+      workspacePath: "./workspaces/queue-test",
+    }],
+    tasks: [{ ...task("queue-task"), id: "queue-task", projectId, status: "awaiting_approval", approvalId: "queue-approval" }],
+    approvals: [{
+      id: "queue-approval",
+      action: "EXECUTE_TASK",
+      description: "Run the approved task.",
+      status: "pending",
+      requestedAt: new Date().toISOString(),
+    }],
+  });
+  const queuedProjects: string[] = [];
+  const service = new DashboardService(persistence, async (id) => { queuedProjects.push(id); });
+  await service.decide("queue-approval", "approve");
+  assert.deepEqual(queuedProjects, [projectId]);
 });
 
 test("web dashboard serves local state and rejects foreign origins", async (context) => {

@@ -8,6 +8,12 @@ export interface DevTeamState {
   approvals: ApprovalRequest[];
 }
 
+export interface StateRepository {
+  load(): Promise<DevTeamState>;
+  save(state: DevTeamState): Promise<void>;
+  close?(): Promise<void>;
+}
+
 export const emptyDevTeamState = (): DevTeamState => ({
   projects: [],
   tasks: [],

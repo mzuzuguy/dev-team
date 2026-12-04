@@ -49,7 +49,7 @@ The Orchestrator coordinates assignment, approval, execution, tool-enabled agent
 
 ### `persistence/`
 
-`JsonPersistence` is a local durable adapter for the current state model. Startup restores projects, tasks, and approvals; the orchestrator saves important transitions. It does not provide locking or multi-process concurrency control.
+`StateRepository` provides the load/save contract. `JsonPersistence` is a local adapter; `PostgresPersistence` applies versioned migrations, stores normalized project/task/approval/dependency rows, and uses a revision lock to reject stale writes. Production still needs database integration/restore tests, backups, and an actual managed database.
 
 ### `cli.ts`
 
@@ -57,7 +57,9 @@ The CLI is a thin operator interface for inspecting persisted tasks and deciding
 
 ### `dashboard/`
 
-`DashboardService` owns persisted approval decisions shared by the terminal and browser views. The browser server binds to `127.0.0.1`, checks loopback requests and origins, emits restrictive browser headers, and exposes only state reads plus approval decisions. It is a local operator surface, not an authenticated remote API.
+`DashboardService` owns persisted project submissions and approval decisions shared by the terminal and browser views. The native browser server defaults to loopback and checks local origins. When login settings are configured, Redis stores expiring sessions, the browser uses CSRF tokens, and login attempts are throttled. The Docker Compose stack binds the dashboard inside its private network but only publishes it on host loopback by default.
+
+`ProjectWorkQueue` sends new project and approved-task work to BullMQ. `worker.ts` runs one project workflow at a time. Local Compose mounts `./workspaces` into the dashboard and worker containers so generated application files remain on the developer's machine. The worker still executes approved project tools with container-level privileges and is only intended for trusted local projects.
 
 ## State transitions
 

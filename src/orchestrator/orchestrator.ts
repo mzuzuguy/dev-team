@@ -170,6 +170,7 @@ export class Orchestrator {
             : []),
           `Task: ${task.title}`,
           task.description,
+          "Project delivery standard: create or update the project's README and relevant docs as part of the work. Document prerequisites, local setup, required environment variables without secrets, how to run/build/test the app, key architecture or API behavior, and deployment steps when relevant. Keep docs aligned with actual implementation.",
           ...task.dependsOn.flatMap((dependencyId) => {
             const dependency = taskManager.getTask(dependencyId);
             return dependency.result

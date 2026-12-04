@@ -7,7 +7,11 @@ dist/
 # Environment variables and secrets
 .env
 .env.*
-.env.example
+!.env.example
+
+# Local app data and generated projects
+.dev-team/
+workspaces/
 
 # Logs
 *.log
