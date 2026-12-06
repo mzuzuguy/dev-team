@@ -10,6 +10,10 @@
   },
   "rewrites": [
     {
+      "source": "/signup",
+      "destination": "/api/signup-page"
+    },
+    {
       "source": "/healthz",
       "destination": "/api/healthz"
     },

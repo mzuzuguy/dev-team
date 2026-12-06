@@ -6,6 +6,16 @@ import { DashboardService } from "./dashboard.service.js";
 
 const loginHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Sign in · Dev Team</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f5f4;color:#171717;font:14px system-ui}main{width:min(360px,calc(100% - 32px));padding:28px;background:white;border:1px solid #dededc;border-radius:6px}h1{font-size:20px;margin:0 0 7px}p{color:#737373;font-size:12px;margin:0 0 20px}label{display:block;font-size:12px;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccc;border-radius:4px;font:inherit}button{margin-top:18px;padding:10px 14px;background:#171717;color:white;border:0;border-radius:4px;cursor:pointer}#error{color:#b42318;min-height:18px;margin-top:12px}</style></head><body><main><h1>Sign in</h1><p>Sign in to your Dev Team dashboard.</p><form id="login"><label for="username">Username</label><input id="username" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button>Sign in</button><div id="error" role="alert"></div></form></main><script>document.getElementById('login').addEventListener('submit',async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;try{const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:document.getElementById('username').value,password:document.getElementById('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Sign in failed');location.assign('/')}catch(e){document.getElementById('error').textContent=e.message}finally{b.disabled=false}})</script></body></html>`;
 
+const brandedLoginHtml = loginHtml.replace(
+  "</form></main>",
+  `</form><section class="about"><h2>What Dev Team does</h2><p>Dev Team helps turn a software idea into organized, reviewable development work. Describe a project, and the system creates a task plan, routes tasks to specialist AI agents, and tracks results and approvals in one dashboard.</p><p>People remain in control: tasks wait for human approval before agents execute them, and the dashboard shows progress and decisions as work is saved.</p></section><p class="invite-link">Have an invitation? <a href="/signup">Create an account</a></p></main>`,
+).replace(
+  "<style>body{",
+  "<style>.about{margin-top:25px;padding-top:17px;border-top:1px solid #dededc}.about h2{font-size:14px;margin:0 0 9px}.about p{font-size:12px;line-height:1.65;margin:0 0 9px}.invite-link{margin:18px 0 0!important}.invite-link a{color:inherit;font-weight:600}body{",
+);
+
+const signupHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Create account · Dev Team</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f5f4;color:#171717;font:14px system-ui}main{width:min(460px,calc(100% - 32px));padding:28px;background:white;border:1px solid #dededc;border-radius:6px}h1{font-size:20px;margin:0 0 8px}h2{font-size:14px;margin:22px 0 8px}p{color:#626262;font-size:12px;line-height:1.65;margin:0 0 12px}label{display:block;font-size:12px;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccc;border-radius:4px;font:inherit}button{margin-top:18px;padding:10px 14px;background:#171717;color:white;border:0;border-radius:4px;cursor:pointer}a{color:inherit}#error{color:#b42318;min-height:18px;margin-top:12px}.shared{padding:11px;background:#f5f5f4;border-radius:4px}</style></head><body><main><h1>Create your Dev Team account</h1><p>Dev Team turns software ideas into organized development work. Describe a project, review its task plan, approve agent execution, and follow progress and results in one dashboard.</p><p class="shared">Sign-up is invitation-only. Invited members currently share the same dashboard and can view projects and make approval decisions.</p><h2>Use your invitation to join</h2><form id="signup"><label for="invite">Invitation code</label><input id="invite" autocomplete="one-time-code" required><label for="username">Username</label><input id="username" autocomplete="username" minlength="3" maxlength="32" required><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required><button>Create account</button><div id="error" role="alert"></div></form><p><a href="/">Back to sign in</a></p></main><script>document.getElementById('signup').addEventListener('submit',async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;try{const r=await fetch('/api/signup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:document.getElementById('invite').value.trim(),username:document.getElementById('username').value,password:document.getElementById('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Sign-up failed');location.assign('/')}catch(e){document.getElementById('error').textContent=e.message}finally{b.disabled=false}})</script></body></html>`;
+
 const dashboardHtml = `<!doctype html>
 <html lang="en">
 <head>
@@ -178,9 +188,41 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
       }
       const cookieHeader = request.headers.cookie ?? "";
       const sessionCookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("dev_team_session="))?.slice("dev_team_session=".length);
+      if (request.method === "GET" && (url.pathname === "/signup" || url.pathname === "/api/signup-page")) {
+        response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+        response.end(signupHtml);
+        return;
+      }
       if (request.method === "GET" && url.pathname === "/api/session") {
         const session = auth ? await auth.readSession(sessionCookie) : undefined;
         sendJson(response, 200, auth ? { authenticated: Boolean(session), username: session?.username, csrfToken: session?.csrfToken } : { authenticated: true, csrfToken: "local" });
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/api/signup" && auth) {
+        if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] ?? "")) {
+          sendJson(response, 415, { error: "Expected application/json." });
+          return;
+        }
+        const origin = request.headers.origin;
+        let sameOrigin = false;
+        try {
+          const parsed = origin ? new URL(origin) : undefined;
+          sameOrigin = Boolean(parsed && (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === request.headers.host);
+        } catch {
+          sameOrigin = false;
+        }
+        if (!origin || (remoteBinding && !sameOrigin)) {
+          sendJson(response, 403, { error: "Cross-origin sign-up is not allowed." });
+          return;
+        }
+        const input = await readRequestBody(request) as { username?: unknown; password?: unknown; inviteCode?: unknown };
+        if (typeof input.username !== "string" || typeof input.password !== "string" || typeof input.inviteCode !== "string") {
+          sendJson(response, 400, { error: "Invitation code, username, and password are required." });
+          return;
+        }
+        const identity = await auth.register(input.username, input.password, input.inviteCode);
+        response.setHeader("set-cookie", `dev_team_session=${identity.sessionToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200${options.auth?.secureCookies ? "; Secure" : ""}`);
+        sendJson(response, 201, { authenticated: true, csrfToken: identity.csrfToken });
         return;
       }
       if (request.method === "POST" && url.pathname === "/api/login" && auth) {
@@ -224,7 +266,7 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
       if (auth && !session) {
         if (request.method === "GET" && url.pathname === "/") {
           response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-          response.end(loginHtml);
+          response.end(brandedLoginHtml);
         } else {
           sendJson(response, 401, { error: "Sign in is required." });
         }

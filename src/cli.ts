@@ -4,7 +4,7 @@ import { JsonPersistence } from "./persistence/json.persistence.js";
 import { readRuntimeConfig } from "./config/runtime.js";
 import { TaskManager } from "./tasks/task.manager.js";
 import { DashboardService } from "./dashboard/dashboard.service.js";
-import { createPasswordHash } from "./dashboard/session-auth.js";
+import { createPasswordHash, SessionAuth } from "./dashboard/session-auth.js";
 import { emitKeypressEvents } from "node:readline";
 
 const defaultStatePath = process.env.DEV_TEAM_STATE_PATH ?? ".dev-team/state.json";
@@ -21,6 +21,7 @@ Usage:
   npm run cli -- reject <approval-id> [state-file]
   npm run cli -- migrate-json <source-state-file>
   npm run cli -- auth-hash
+  npm run cli -- auth-invite
 `);
 }
 
@@ -73,6 +74,23 @@ async function main(): Promise<void> {
     const password = await readHiddenPassword();
     if (password.length < 12 || password.length > 256) throw new Error("Use a password between 12 and 256 characters.");
     console.log(createPasswordHash(password));
+    return;
+  }
+
+  if (command === "auth-invite") {
+    const redisUrl = process.env.REDIS_URL;
+    const username = process.env.DASHBOARD_USERNAME;
+    const passwordHash = process.env.DASHBOARD_PASSWORD_HASH;
+    const sessionSecret = process.env.SESSION_SECRET;
+    if (!redisUrl || !username || !passwordHash || !sessionSecret) {
+      throw new Error("auth-invite requires REDIS_URL, DASHBOARD_USERNAME, DASHBOARD_PASSWORD_HASH, and SESSION_SECRET in the environment.");
+    }
+    const auth = new SessionAuth(redisUrl, username, passwordHash, sessionSecret);
+    try {
+      console.log(await auth.createInvite());
+    } finally {
+      await auth.close();
+    }
     return;
   }
 
