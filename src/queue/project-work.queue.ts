@@ -1,6 +1,7 @@
 import { Queue, Worker, type Job, type WorkerOptions } from "bullmq";
 import { randomUUID } from "node:crypto";
 import { Redis } from "ioredis";
+import { redisConnectionOptions } from "../config/redis-connection.js";
 
 export const PROJECT_WORK_QUEUE = "dev-team-project-work";
 export interface ProjectWork { projectId: string }
@@ -10,7 +11,11 @@ export class ProjectWorkQueue {
   private readonly queue: Queue<ProjectWork>;
 
   constructor(redisUrl: string) {
-    this.connection = new Redis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: true });
+    this.connection = new Redis(redisUrl, {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: true,
+      ...redisConnectionOptions(redisUrl),
+    });
     this.queue = new Queue<ProjectWork>(PROJECT_WORK_QUEUE, { connection: this.connection });
   }
 
@@ -35,7 +40,11 @@ export function createProjectWorkWorker(
   processProject: (projectId: string) => Promise<unknown>,
   options: Partial<WorkerOptions> = {},
 ): Worker<ProjectWork> {
-  const connection = new Redis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: true });
+  const connection = new Redis(redisUrl, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: true,
+    ...redisConnectionOptions(redisUrl),
+  });
   const worker = new Worker<ProjectWork>(
     PROJECT_WORK_QUEUE,
     async (job: Job<ProjectWork>) => processProject(job.data.projectId),

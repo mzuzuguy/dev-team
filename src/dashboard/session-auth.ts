@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCallback, scryptSync, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { Redis } from "ioredis";
+import { redisConnectionOptions } from "../config/redis-connection.js";
 
 const scrypt = promisify(scryptCallback);
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
@@ -43,7 +44,12 @@ export class SessionAuth {
     private readonly passwordHash: string,
     private readonly sessionSecret: string,
   ) {
-    this.redis = new Redis(redisUrl, { connectTimeout: 5000, maxRetriesPerRequest: 2, enableReadyCheck: true });
+    this.redis = new Redis(redisUrl, {
+      connectTimeout: 5000,
+      maxRetriesPerRequest: 2,
+      enableReadyCheck: true,
+      ...redisConnectionOptions(redisUrl),
+    });
   }
 
   async login(username: string, password: string, remoteAddress: string): Promise<SessionIdentity> {
