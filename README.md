@@ -27,6 +27,7 @@ The repository contains a local approval-gated development workflow and baseline
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the honest implementation status and remaining work. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component relationships.
 See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the production target architecture and sequenced release criteria.
+The first-release scope proposal is in [docs/RELEASE_SCOPE.md](docs/RELEASE_SCOPE.md); its owner-specific choices are not yet approved.
 See [docs/LOCAL_DOCKER.md](docs/LOCAL_DOCKER.md) to run the complete local stack and work with generated apps in the host `workspaces/` folder.
 For Vercel dashboard deployment settings and required environment variables, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the recommended hosting topology and rollout sequence.

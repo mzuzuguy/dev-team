@@ -22,6 +22,7 @@ The CLI application now restores persisted projects, tasks, and approvals, and s
 
 See [docs/PRODUCTION_PLAN.md](docs/PRODUCTION_PLAN.md) for the target architecture, ordered production work items, acceptance criteria, and external deployment inputs. `NODE_ENV=production` currently fails closed because the required production boundaries are not implemented.
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the proposed GCP service mapping and deployment sequence; nothing is provisioned yet.
+See [docs/RELEASE_SCOPE.md](docs/RELEASE_SCOPE.md) for a proposed single-tenant pilot scope and the owner decisions still required before provisioning.
 
 ## What has been created
 
