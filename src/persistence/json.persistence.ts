@@ -81,6 +81,7 @@ export class JsonPersistence implements StateRepository {
     return (
       state.projects.every((item) =>
         isRecord(item) && isString(item.id) && isString(item.name) &&
+        (item.ownerId === undefined || isString(item.ownerId)) &&
         isString(item.description) && isString(item.workspacePath) &&
         Array.isArray(item.requirements) && item.requirements.every(isString) &&
         Array.isArray(item.techStack) && item.techStack.every(isString) &&

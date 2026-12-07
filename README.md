@@ -20,7 +20,7 @@ The repository contains a local approval-gated development workflow and baseline
 - JSON persistence primitives for projects, tasks, and approvals.
 - A PostgreSQL state repository with versioned migrations and revision checks to reject cross-process lost updates.
 - Redis-backed login sessions and a BullMQ project-work queue.
-- Invite-only dashboard accounts. An operator can create a one-time registration code with `npm run cli -- auth-invite`; invited users sign up at `/signup`. Invited accounts currently share access to all projects and approvals.
+- Public dashboard account registration. Anyone can sign up at `/signup`; member accounts see only their own projects, tasks, approvals, and per-account workspaces. The configured admin account can see all accounts' data.
 - Docker Compose for a local dashboard, worker, PostgreSQL database, and Redis.
 - CI verification and GitHub Container Registry publishing workflows.
 - A small CLI for inspecting and changing persisted approval state.
@@ -143,9 +143,9 @@ Run the browser dashboard locally:
 npm run dashboard:web
 ```
 
-Open the printed `127.0.0.1` URL. Use **Tell the agents about a project** to enter a name, brief, requirements, technology stack, and optional workspace. It refreshes state every five seconds and lets you approve or reject pending requests. Without Redis, run `npm run dev` after saving a brief. With `REDIS_URL`, project briefs and approvals enqueue work for `npm run worker`. Generated project files are written in the configured workspace. The native dashboard stays on loopback; for the complete local Docker stack, including login and host workspace mounts, follow [docs/LOCAL_DOCKER.md](docs/LOCAL_DOCKER.md).
+Open the printed `127.0.0.1` URL. Use **Start project** to enter a name, brief, requirements, technology stack, and optional workspace. With Redis and a worker online, project planning is queued automatically; the worker is a service that runs continuously, not a command users start per project. Planned tasks still require human approval before agents execute them. Without a worker, the project brief is saved but not processed. Generated project files are written in the configured workspace. The native dashboard stays on loopback; for the complete local Docker stack, including login and host workspace mounts, follow [docs/LOCAL_DOCKER.md](docs/LOCAL_DOCKER.md).
 
-For an authenticated dashboard, configure the admin account and Redis session store. Create an invite by running `npm run cli -- auth-invite` in an environment with `REDIS_URL`, `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD_HASH`, and `SESSION_SECRET` set. The printed code can be used once within seven days at `/signup`. Until project-level roles are implemented, every invited account can see and approve work across the shared dashboard; only invite people who should have that access.
+For an authenticated dashboard, configure the admin account and Redis session store. Anyone can register with a username and password at `/signup`. Members are scoped to projects they create; the configured admin can see all projects. The worker still needs a separate, isolated deployment before production task execution can be enabled.
 
 The package also declares `dev-team` as a compiled binary after `npm run build`, although the local development command above is the most direct way to use the CLI in this repository.
 

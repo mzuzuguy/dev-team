@@ -8,13 +8,18 @@ const loginHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 
 const brandedLoginHtml = loginHtml.replace(
   "</form></main>",
-  `</form><section class="about"><h2>What Dev Team does</h2><p>Dev Team helps turn a software idea into organized, reviewable development work. Describe a project, and the system creates a task plan, routes tasks to specialist AI agents, and tracks results and approvals in one dashboard.</p><p>People remain in control: tasks wait for human approval before agents execute them, and the dashboard shows progress and decisions as work is saved.</p></section><p class="invite-link">Have an invitation? <a href="/signup">Create an account</a></p></main>`,
+  `</form><section class="about"><h2>What Dev Team does</h2><p>Dev Team helps turn a software idea into organized, reviewable development work. Describe a project, and the system creates a task plan, routes tasks to specialist AI agents, and tracks results and approvals in one dashboard.</p><p>People remain in control: tasks wait for human approval before agents execute them, and the dashboard shows progress and decisions as work is saved.</p></section><p class="invite-link"><a href="/signup">Create an account</a></p></main>`,
 ).replace(
   "<style>body{",
   "<style>.about{margin-top:25px;padding-top:17px;border-top:1px solid #dededc}.about h2{font-size:14px;margin:0 0 9px}.about p{font-size:12px;line-height:1.65;margin:0 0 9px}.invite-link{margin:18px 0 0!important}.invite-link a{color:inherit;font-weight:600}body{",
 );
 
-const signupHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Create account · Dev Team</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f5f4;color:#171717;font:14px system-ui}main{width:min(460px,calc(100% - 32px));padding:28px;background:white;border:1px solid #dededc;border-radius:6px}h1{font-size:20px;margin:0 0 8px}h2{font-size:14px;margin:22px 0 8px}p{color:#626262;font-size:12px;line-height:1.65;margin:0 0 12px}label{display:block;font-size:12px;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccc;border-radius:4px;font:inherit}button{margin-top:18px;padding:10px 14px;background:#171717;color:white;border:0;border-radius:4px;cursor:pointer}a{color:inherit}#error{color:#b42318;min-height:18px;margin-top:12px}.shared{padding:11px;background:#f5f5f4;border-radius:4px}</style></head><body><main><h1>Create your Dev Team account</h1><p>Dev Team turns software ideas into organized development work. Describe a project, review its task plan, approve agent execution, and follow progress and results in one dashboard.</p><p class="shared">Sign-up is invitation-only. Invited members currently share the same dashboard and can view projects and make approval decisions.</p><h2>Use your invitation to join</h2><form id="signup"><label for="invite">Invitation code</label><input id="invite" autocomplete="one-time-code" required><label for="username">Username</label><input id="username" autocomplete="username" minlength="3" maxlength="32" required><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required><button>Create account</button><div id="error" role="alert"></div></form><p><a href="/">Back to sign in</a></p></main><script>document.getElementById('signup').addEventListener('submit',async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;try{const r=await fetch('/api/signup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:document.getElementById('invite').value.trim(),username:document.getElementById('username').value,password:document.getElementById('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Sign-up failed');location.assign('/')}catch(e){document.getElementById('error').textContent=e.message}finally{b.disabled=false}})</script></body></html>`;
+const signupHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Create account · Dev Team</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f5f4;color:#171717;font:14px system-ui}main{width:min(460px,calc(100% - 32px));padding:28px;background:white;border:1px solid #dededc;border-radius:6px}h1{font-size:20px;margin:0 0 8px}h2{font-size:14px;margin:22px 0 8px}p{color:#626262;font-size:12px;line-height:1.65;margin:0 0 12px}label{display:block;font-size:12px;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccc;border-radius:4px;font:inherit}button{margin-top:18px;padding:10px 14px;background:#171717;color:white;border:0;border-radius:4px;cursor:pointer}a{color:inherit}#error{color:#b42318;min-height:18px;margin-top:12px}.shared{padding:11px;background:#f5f5f4;border-radius:4px}</style></head><body><main><h1>Create your Dev Team account</h1><p>Dev Team turns software ideas into organized development work. Describe a project, review its task plan, approve agent execution, and follow progress and results in one dashboard.</p><p class="shared">Anyone can create an account. Accounts currently share the same dashboard and can view projects and make approval decisions.</p><form id="signup"><label for="username">Username</label><input id="username" autocomplete="username" minlength="3" maxlength="32" required><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required><button>Create account</button><div id="error" role="alert"></div></form><p><a href="/">Back to sign in</a></p></main><script>document.getElementById('signup').addEventListener('submit',async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;try{const r=await fetch('/api/signup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:document.getElementById('username').value,password:document.getElementById('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Sign-up failed');location.assign('/')}catch(e){document.getElementById('error').textContent=e.message}finally{b.disabled=false}})</script></body></html>`;
+
+const accountSignupHtml = signupHtml.replace(
+  "Accounts currently share the same dashboard and can view projects and make approval decisions.",
+  "Each member can view and approve only the projects they create. The configured admin account can see all projects.",
+);
 
 const dashboardHtml = `<!doctype html>
 <html lang="en">
@@ -68,8 +73,8 @@ const dashboardHtml = `<!doctype html>
         <label class="field-label" for="project-requirements">Requirements <span class="muted">one per line</span></label><textarea id="project-requirements" name="requirements" rows="3" placeholder="Users can search products&#10;Managers can update stock"></textarea>
         <label class="field-label" for="project-stack">Technology stack <span class="muted">comma separated</span></label><input id="project-stack" name="techStack" placeholder="React, TypeScript, PostgreSQL">
         <label class="field-label" for="project-workspace">Workspace folder <span class="muted">optional; generated from project name</span></label><input id="project-workspace" name="workspacePath" placeholder="./workspaces/your-project">
-        <button class="approve save-project" type="submit">Save project brief</button>
-        <p class="form-note">With Redis configured, start <code>npm run worker</code> to process this project. Local workspaces live in the configured workspace folder.</p>
+        <button class="approve save-project" type="submit">Start project</button>
+        <p class="form-note">Start project queues automatic planning when the background worker is online. The worker is deployed once for the service; you do not start it for each project. Planned tasks still wait for your approval before agents execute them.</p>
       </form><div class="project-list" id="projects"></div></div>
     </div>
   </section>
@@ -94,13 +99,13 @@ function render(state){
  document.getElementById('tasks').innerHTML=tasks.length?'<table><thead><tr><th>Task</th><th>Agent</th><th>Status</th></tr></thead><tbody>'+tasks.map(t=>'<tr><td><strong>'+esc(t.title)+'</strong><div class="muted" style="margin-top:5px">'+esc(t.id)+'</div></td><td>'+esc(t.assignedAgent||'-')+'</td><td>'+badge(t.status)+'</td></tr>').join('')+'</tbody></table>':'<div class="empty">No tasks yet</div>';
  const pending=approvals.filter(a=>a.status==='pending');
  document.getElementById('approval-count').textContent=pending.length+' pending';
- document.getElementById('approvals').innerHTML=pending.length?pending.map(a=>'<article class="approval"><div class="approval-title"><strong>'+esc(a.action)+'</strong><br>'+esc(a.description)+'</div><div class="actions"><button class="approve" data-id="'+esc(a.id)+'" data-decision="approve">Approve</button><button class="reject" data-id="'+esc(a.id)+'" data-decision="reject">Reject</button></div></article>').join(''):'<div class="empty">Nothing needs approval</div>';
+ document.getElementById('approvals').innerHTML=pending.length?pending.map(a=>'<article class="approval"><div class="approval-title"><strong>'+esc(a.action)+'</strong><br>'+esc(a.description)+'</div><div class="actions"><button class="approve" data-id="'+esc(a.id)+'" data-decision="approve">Approve and queue task</button><button class="reject" data-id="'+esc(a.id)+'" data-decision="reject">Reject</button></div></article>').join(''):'<div class="empty">Nothing needs approval</div>';
  document.getElementById('projects').innerHTML=projects.length?projects.map(p=>'<article class="project"><div class="project-name">'+esc(p.name)+' '+badge(p.status)+'</div><div class="project-description">'+esc(p.description)+'</div></article>').join(''):'<div class="empty">No projects saved</div>';
 }
 async function refresh(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error('Dashboard request failed');render(await r.json())}catch(e){show(e.message)}}
 let noticeTimer;function show(message){const n=document.getElementById('notice');n.textContent=message;n.style.display='block';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.style.display='none',3200)}
-document.addEventListener('click',async e=>{const b=e.target.closest('button[data-decision]');if(!b)return;b.disabled=true;try{const r=await fetch('/api/approvals/'+encodeURIComponent(b.dataset.id)+'/'+b.dataset.decision,{method:'POST',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:'{}'});const v=await r.json();if(!r.ok)throw Error(v.error||'Decision failed');show('Approval '+b.dataset.decision+'d');render(v.state)}catch(err){show(err.message)}finally{b.disabled=false}});
-document.getElementById('project-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);const split=value=>String(value||'').split(/[\\n,]/).map(s=>s.trim()).filter(Boolean);const button=form.querySelector('button[type="submit"]');button.disabled=true;try{const r=await fetch('/api/projects',{method:'POST',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({name:data.get('name'),description:data.get('description'),requirements:split(data.get('requirements')),techStack:split(data.get('techStack')),workspacePath:data.get('workspacePath')||undefined})});const v=await r.json();if(!r.ok)throw Error(v.error||'Project could not be saved');form.reset();show('Project brief saved.');render(v.state)}catch(err){show(err.message)}finally{button.disabled=false}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-decision]');if(!b)return;b.disabled=true;try{const r=await fetch('/api/approvals/'+encodeURIComponent(b.dataset.id)+'/'+b.dataset.decision,{method:'POST',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:'{}'});const v=await r.json();if(!r.ok)throw Error(v.error||'Decision failed');show(b.dataset.decision==='approve'?'Approved and queued for the worker.':'Approval rejected.');render(v.state)}catch(err){show(err.message)}finally{b.disabled=false}});
+document.getElementById('project-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);const split=value=>String(value||'').split(/[\\n,]/).map(s=>s.trim()).filter(Boolean);const button=form.querySelector('button[type="submit"]');button.disabled=true;try{const r=await fetch('/api/projects',{method:'POST',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({name:data.get('name'),description:data.get('description'),requirements:split(data.get('requirements')),techStack:split(data.get('techStack')),workspacePath:data.get('workspacePath')||undefined})});const v=await r.json();if(!r.ok)throw Error(v.error||'Project could not be started');form.reset();show(v.queued?'Project queued. Processing starts when the background worker is online.':'Project saved, but no background worker is connected.');render(v.state)}catch(err){show(err.message)}finally{button.disabled=false}});
 document.getElementById('logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST',headers:{'x-csrf-token':csrfToken}});location.assign('/')});
 async function initialize(){const r=await fetch('/api/session',{cache:'no-store'});const session=await r.json();csrfToken=session.csrfToken||'local';document.getElementById('logout').hidden=!session.authenticated||session.username===undefined;await refresh();setInterval(refresh,5000)}
 initialize().catch(e=>show(e.message));
@@ -190,7 +195,7 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
       const sessionCookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("dev_team_session="))?.slice("dev_team_session=".length);
       if (request.method === "GET" && (url.pathname === "/signup" || url.pathname === "/api/signup-page")) {
         response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-        response.end(signupHtml);
+        response.end(accountSignupHtml);
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/session") {
@@ -215,12 +220,12 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
           sendJson(response, 403, { error: "Cross-origin sign-up is not allowed." });
           return;
         }
-        const input = await readRequestBody(request) as { username?: unknown; password?: unknown; inviteCode?: unknown };
-        if (typeof input.username !== "string" || typeof input.password !== "string" || typeof input.inviteCode !== "string") {
-          sendJson(response, 400, { error: "Invitation code, username, and password are required." });
+        const input = await readRequestBody(request) as { username?: unknown; password?: unknown };
+        if (typeof input.username !== "string" || typeof input.password !== "string") {
+          sendJson(response, 400, { error: "Username and password are required." });
           return;
         }
-        const identity = await auth.register(input.username, input.password, input.inviteCode);
+        const identity = await auth.register(input.username, input.password, request.socket.remoteAddress ?? "unknown");
         response.setHeader("set-cookie", `dev_team_session=${identity.sessionToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200${options.auth?.secureCookies ? "; Secure" : ""}`);
         sendJson(response, 201, { authenticated: true, csrfToken: identity.csrfToken });
         return;
@@ -253,6 +258,9 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
         return;
       }
       const session = auth ? await auth.readSession(sessionCookie) : undefined;
+      const actor = session
+        ? { userId: session.userId, role: session.role }
+        : { userId: "local", role: "admin" as const };
       if (auth && request.method === "POST" && url.pathname === "/api/logout" && session) {
         if (request.headers["x-csrf-token"] !== session.csrfToken) {
           sendJson(response, 403, { error: "Invalid CSRF token." });
@@ -282,7 +290,7 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/state") {
-        sendJson(response, 200, await dashboard.getSnapshot());
+        sendJson(response, 200, await dashboard.getSnapshot(actor));
         return;
       }
       if (request.method === "POST" && url.pathname === "/api/projects") {
@@ -291,8 +299,8 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
           return;
         }
         const input = await readRequestBody(request);
-        const state = await dashboard.createProject(input);
-        sendJson(response, 201, { state });
+        const state = await dashboard.createProject(input, actor);
+        sendJson(response, 201, { state, queued: Boolean(options.enqueueProject) });
         return;
       }
       const approvalMatch = url.pathname.match(/^\/api\/approvals\/([^/]+)\/(approve|reject)$/);
@@ -302,7 +310,7 @@ export function createDashboardRequestHandler(options: WebDashboardOptions): {
           return;
         }
         await readRequestBody(request);
-        const state = await dashboard.decide(decodeURIComponent(approvalMatch[1] ?? ""), approvalMatch[2] as "approve" | "reject");
+        const state = await dashboard.decide(decodeURIComponent(approvalMatch[1] ?? ""), approvalMatch[2] as "approve" | "reject", actor);
         sendJson(response, 200, { state });
         return;
       }

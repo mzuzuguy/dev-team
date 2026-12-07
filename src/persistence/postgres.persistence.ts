@@ -41,7 +41,7 @@ export class PostgresPersistence implements StateRepository {
       );
       const revision = BigInt(revisionResult.rows[0]?.revision ?? "0");
       const [projectRows, approvalRows, taskRows, dependencyRows] = await Promise.all([
-        client.query("SELECT id, name, description, requirements, tech_stack, status, workspace_path FROM dev_team_projects ORDER BY id"),
+        client.query("SELECT id, owner_id, name, description, requirements, tech_stack, status, workspace_path FROM dev_team_projects ORDER BY id"),
         client.query("SELECT id, action, description, status, requested_at FROM dev_team_approvals ORDER BY requested_at, id"),
         client.query("SELECT id, project_id, title, description, priority, status, assigned_agent, approval_id, result, error, attempts, activity FROM dev_team_tasks ORDER BY project_id, id"),
         client.query("SELECT task_id, depends_on_task_id FROM dev_team_task_dependencies ORDER BY task_id, depends_on_task_id"),
@@ -55,6 +55,7 @@ export class PostgresPersistence implements StateRepository {
 
       const projects: Project[] = projectRows.rows.map((row) => ({
         id: row.id,
+        ownerId: row.owner_id ?? undefined,
         name: row.name,
         description: row.description,
         requirements: row.requirements as string[],
@@ -142,9 +143,9 @@ export class PostgresPersistence implements StateRepository {
 
       for (const project of state.projects) {
         await client.query(
-          `INSERT INTO dev_team_projects(id, name, description, requirements, tech_stack, status, workspace_path)
-           VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7)`,
-          [project.id, project.name, project.description, JSON.stringify(project.requirements), JSON.stringify(project.techStack), project.status, project.workspacePath],
+          `INSERT INTO dev_team_projects(id, owner_id, name, description, requirements, tech_stack, status, workspace_path)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8)`,
+          [project.id, project.ownerId ?? null, project.name, project.description, JSON.stringify(project.requirements), JSON.stringify(project.techStack), project.status, project.workspacePath],
         );
       }
       for (const approval of state.approvals) {

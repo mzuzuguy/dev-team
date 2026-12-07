@@ -90,7 +90,7 @@ The Terminal Tool runs approved commands with `execFile`, without a shell, with 
 
 ### Dashboard
 
-- A browser dashboard serves project, task, and approval state from the selected repository. It defaults to loopback; configured login uses Redis sessions and CSRF protection. An operator can create seven-day, single-use invitation codes for account registration. Registered accounts currently share access to every project and approval; project-level authorization is still missing.
+- A browser dashboard serves project, task, and approval state from the selected repository. It defaults to loopback; configured login uses Redis sessions and CSRF protection. Anyone can register; member accounts are scoped to projects they create and have separate workspace directories, while the configured admin can see all projects. Isolated worker access is still outstanding.
 - A terminal dashboard displays the same state and supports approve/reject/refresh commands.
 - Both interfaces share the dashboard service so approval transitions have the same persistence behavior.
 - Both interfaces can save project briefs; `npm run dev` plans saved projects and tags generated tasks to each project and workspace.
@@ -146,11 +146,11 @@ There is basic console output but no structured logs, event history, token accou
 
 ### 9. User interface and API
 
-Browser and terminal dashboards are available. The browser has a configured admin login, invite-only Redis-backed account registration, and a Redis-backed project queue. Project-level roles and live event streaming are not implemented; invited accounts currently share access to all projects.
+Browser and terminal dashboards are available. The browser has a configured admin login, public Redis-backed account registration, owner-scoped project/task/approval views, and per-account workspace paths. Fine-grained project roles, worker isolation, and live event streaming are not implemented.
 
 ### 10. Production readiness
 
-The project is not production-ready. PostgreSQL persistence, Redis-backed dashboard sessions with an admin account and invite-only registration, a BullMQ project queue, Docker Compose, and CI/container-publish workflows now exist. Remaining blockers include live database integration/concurrency/restore tests, project-level authorization, isolated task workers, durable queue reconciliation, backups, monitoring, production infrastructure deployment, and independent security review. Keep the local Docker stack loopback-bound and use it only with trusted projects.
+The project is not production-ready. PostgreSQL persistence, Redis-backed dashboard sessions with public account registration, owner-scoped project/task/approval views, per-account workspace paths, a BullMQ project queue, Docker Compose, and CI/container-publish workflows now exist. Remaining blockers include live database integration/concurrency/restore tests, fine-grained project roles and database/worker isolation, durable queue reconciliation, backups, monitoring, production infrastructure deployment, and independent security review.
 
 ## Recommended implementation order
 

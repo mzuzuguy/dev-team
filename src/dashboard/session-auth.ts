@@ -7,7 +7,7 @@ const scrypt = promisify(scryptCallback);
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const LOGIN_WINDOW_SECONDS = 60 * 15;
 const LOGIN_MAX_ATTEMPTS = 8;
-const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
+const REGISTER_MAX_ATTEMPTS = 5;
 
 interface RegisteredAccount {
   id: string;
@@ -18,6 +18,7 @@ interface RegisteredAccount {
 export interface SessionIdentity {
   userId: string;
   username: string;
+  role: "admin" | "member";
   csrfToken: string;
   sessionToken?: string;
 }
@@ -70,19 +71,19 @@ export class SessionAuth {
     const id = randomBytes(32).toString("base64url");
     const csrfToken = randomBytes(32).toString("base64url");
     const identity = usernameMatches
-      ? { userId: `admin:${this.username.toLowerCase()}`, username: this.username }
-      : { userId: account!.id, username: account!.username };
+      ? { userId: `admin:${this.username.toLowerCase()}`, username: this.username, role: "admin" as const }
+      : { userId: account!.id, username: account!.username, role: "member" as const };
     await this.redis.set(this.sessionKey(id), JSON.stringify({ ...identity, csrfToken }), "EX", SESSION_TTL_SECONDS);
     return { ...identity, csrfToken, sessionToken: this.sign(id) };
   }
 
-  async createInvite(): Promise<string> {
-    const code = randomBytes(24).toString("base64url");
-    await this.redis.set(this.inviteKey(code), "1", "EX", INVITE_TTL_SECONDS, "NX");
-    return code;
-  }
-
-  async register(username: string, password: string, inviteCode: string): Promise<SessionIdentity> {
+  async register(username: string, password: string, remoteAddress: string): Promise<SessionIdentity> {
+    const registrationKey = `dev-team:register:${createHash("sha256").update(remoteAddress).digest("hex")}`;
+    const attempts = await this.redis.incr(registrationKey);
+    if (attempts === 1) await this.redis.expire(registrationKey, LOGIN_WINDOW_SECONDS);
+    if (attempts > REGISTER_MAX_ATTEMPTS) {
+      throw new Error("Too many sign-up attempts. Try again in 15 minutes.");
+    }
     const cleanUsername = username.trim();
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(cleanUsername)) {
       throw new Error("Username must be 3 to 32 characters using letters, numbers, dot, underscore, or hyphen.");
@@ -99,19 +100,17 @@ export class SessionAuth {
       passwordHash: createPasswordHash(password),
     };
     const result = await this.redis.eval(
-      "if redis.call('EXISTS', KEYS[1]) == 0 then return -1 end; if redis.call('EXISTS', KEYS[2]) == 1 then return -2 end; redis.call('SET', KEYS[2], ARGV[1]); redis.call('DEL', KEYS[1]); return 1",
-      2,
-      this.inviteKey(inviteCode),
+      "if redis.call('EXISTS', KEYS[1]) == 1 then return -1 end; redis.call('SET', KEYS[1], ARGV[1]); return 1",
+      1,
       this.accountKey(cleanUsername),
       JSON.stringify(account),
     );
-    if (result === -1) throw new Error("Invite code is invalid or has expired.");
-    if (result === -2) throw new Error("That username is already registered.");
+    if (result === -1) throw new Error("That username is already registered.");
 
     const csrfToken = randomBytes(32).toString("base64url");
     const id = randomBytes(32).toString("base64url");
-    await this.redis.set(this.sessionKey(id), JSON.stringify({ userId: account.id, username: account.username, csrfToken }), "EX", SESSION_TTL_SECONDS);
-    return { userId: account.id, username: account.username, csrfToken, sessionToken: this.sign(id) };
+    await this.redis.set(this.sessionKey(id), JSON.stringify({ userId: account.id, username: account.username, role: "member", csrfToken }), "EX", SESSION_TTL_SECONDS);
+    return { userId: account.id, username: account.username, role: "member", csrfToken, sessionToken: this.sign(id) };
   }
 
   async readSession(cookieValue: string | undefined): Promise<SessionIdentity | undefined> {
@@ -121,7 +120,8 @@ export class SessionAuth {
     if (!stored) return undefined;
     try {
       const value = JSON.parse(stored) as SessionIdentity;
-      return { userId: value.userId, username: value.username, csrfToken: value.csrfToken };
+      if (!value.userId || !value.username || !value.csrfToken || !["admin", "member"].includes(value.role)) return undefined;
+      return { userId: value.userId, username: value.username, role: value.role, csrfToken: value.csrfToken };
     } catch {
       return undefined;
     }
@@ -158,10 +158,6 @@ export class SessionAuth {
 
   private accountKey(username: string): string {
     return `dev-team:account:${username.trim().toLowerCase()}`;
-  }
-
-  private inviteKey(code: string): string {
-    return `dev-team:invite:${createHash("sha256").update(code).digest("hex")}`;
   }
 
   private async getAccount(username: string): Promise<RegisteredAccount | undefined> {

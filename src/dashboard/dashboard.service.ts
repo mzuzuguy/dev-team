@@ -14,6 +14,26 @@ const projectSubmissionSchema = z.object({
 
 export type ApprovalDecision = "approve" | "reject";
 
+export interface DashboardActor {
+  userId: string;
+  role: "admin" | "member";
+}
+
+const localActor: DashboardActor = { userId: "local", role: "admin" };
+
+function scopeState(state: DevTeamState, actor: DashboardActor): DevTeamState {
+  if (actor.role === "admin") return state;
+  const projects = state.projects.filter((project) => project.ownerId === actor.userId);
+  const projectIds = new Set(projects.map((project) => project.id));
+  const tasks = state.tasks.filter((task) => task.projectId && projectIds.has(task.projectId));
+  const approvalIds = new Set(tasks.map((task) => task.approvalId).filter((id): id is string => Boolean(id)));
+  return {
+    projects,
+    tasks,
+    approvals: state.approvals.filter((approval) => approvalIds.has(approval.id)),
+  };
+}
+
 export class DashboardService {
   private mutationQueue: Promise<void> = Promise.resolve();
 
@@ -22,27 +42,33 @@ export class DashboardService {
     private readonly enqueueProject?: (projectId: string) => Promise<void>,
   ) {}
 
-  getSnapshot(): Promise<DevTeamState> {
-    return this.persistence.load();
+  async getSnapshot(actor: DashboardActor = localActor): Promise<DevTeamState> {
+    return scopeState(await this.persistence.load(), actor);
   }
 
-  createProject(input: unknown): Promise<DevTeamState> {
+  createProject(input: unknown, actor: DashboardActor = localActor): Promise<DevTeamState> {
     const operation = this.mutationQueue.then(async () => {
       const submission = projectSubmissionSchema.parse(input);
       const state = await this.persistence.load();
       const id = randomUUID();
-      const workspacePath = submission.workspacePath ??
-        `./workspaces/${submission.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project"}-${id.slice(0, 8)}`;
+      const projectSlug = submission.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
+      const ownerNamespace = actor.userId.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "") || "account";
+      const workspacePath = actor.role === "admin" && submission.workspacePath
+        ? submission.workspacePath
+        : actor.userId === "local"
+          ? `./workspaces/${projectSlug}-${id.slice(8, 16)}`
+          : `./workspaces/${ownerNamespace}/${projectSlug}-${id.slice(8, 16)}`;
       const project = createProject({
         ...submission,
         workspacePath,
         id: `project-${id}`,
+        ownerId: actor.userId === "local" ? undefined : actor.userId,
         status: "planning",
       });
       const nextState = { ...state, projects: [...state.projects, project] };
       await this.persistence.save(nextState);
       await this.enqueueProject?.(project.id);
-      return nextState;
+      return scopeState(nextState, actor);
     });
 
     this.mutationQueue = operation.then(
@@ -52,9 +78,15 @@ export class DashboardService {
     return operation;
   }
 
-  decide(approvalId: string, decision: ApprovalDecision): Promise<DevTeamState> {
+  decide(approvalId: string, decision: ApprovalDecision, actor: DashboardActor = localActor): Promise<DevTeamState> {
     const operation = this.mutationQueue.then(async () => {
       const state = await this.persistence.load();
+      const approvalTasks = state.tasks.filter((task) => task.approvalId === approvalId);
+      if (actor.role !== "admin" && !approvalTasks.some((task) =>
+        state.projects.some((project) => project.id === task.projectId && project.ownerId === actor.userId),
+      )) {
+        throw new Error("Approval request not found.");
+      }
       const approvalManager = new ApprovalManager();
       approvalManager.loadRequests(state.approvals);
 
@@ -92,7 +124,7 @@ export class DashboardService {
         const projectId = state.tasks.find((task) => task.approvalId === approvalId)?.projectId;
         if (projectId) await this.enqueueProject(projectId);
       }
-      return nextState;
+      return scopeState(nextState, actor);
     });
 
     this.mutationQueue = operation.then(

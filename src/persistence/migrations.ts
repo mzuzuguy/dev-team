@@ -61,4 +61,11 @@ export const persistenceMigrations: PersistenceMigration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    sql: `
+      ALTER TABLE dev_team_projects ADD COLUMN owner_id text;
+      CREATE INDEX dev_team_projects_owner_id_idx ON dev_team_projects(owner_id);
+    `,
+  },
 ];
