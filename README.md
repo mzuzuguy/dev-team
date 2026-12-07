@@ -32,6 +32,7 @@ The first-release scope proposal is in [docs/RELEASE_SCOPE.md](docs/RELEASE_SCOP
 See [docs/LOCAL_DOCKER.md](docs/LOCAL_DOCKER.md) to run the complete local stack and work with generated apps in the host `workspaces/` folder.
 For Vercel dashboard deployment settings and required environment variables, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the recommended hosting topology and rollout sequence.
+See [docs/EXTERNAL_WORKER.md](docs/EXTERNAL_WORKER.md) for the GKE Sandbox worker architecture and its deployment prerequisites.
 
 ## Requirements
 
